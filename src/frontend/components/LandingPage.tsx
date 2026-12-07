@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
 import BriefReviewView from "@/frontend/components/BriefReviewView";
+import CareBriefChatbot from "@/frontend/components/CareBriefChatbot";
 import {
   blobToDataUrl,
   extractPagesFromPdf,
@@ -496,6 +497,33 @@ export default function LandingPage() {
     }
   };
 
+  const handleAddChatQuestion = (questionText: string) => {
+    setVerifiedBrief((prev) => {
+      if (!prev || prev.status !== "ok") return prev;
+      return {
+        ...prev,
+        questions: [
+          ...prev.questions,
+          {
+            id: `chat-${crypto.randomUUID()}`,
+            question: questionText,
+            focusRelevance: prev.visitPurpose,
+            priority: 2,
+            reason: "Drafted with CareBrief Assistant.",
+            selected: true,
+            source: {
+              fileId: "family",
+              fileName: "CareBrief Assistant",
+              pageNumber: 1,
+              quote: questionText,
+              verificationStatus: "family_reported",
+            },
+          },
+        ],
+      };
+    });
+  };
+
   const handleGetStarted = () => {
     const el = document.getElementById("intake-workspace");
     if (el) {
@@ -570,7 +598,10 @@ export default function LandingPage() {
       {verifiedBrief ? (
         <main className="relative z-10">
           <BriefReviewView
-            initialBrief={verifiedBrief}
+            brief={verifiedBrief}
+            onBriefChange={(updater) =>
+              setVerifiedBrief((prev) => (prev ? updater(prev) : prev))
+            }
             onBack={() => setVerifiedBrief(null)}
             onReset={handleResetAll}
           />
@@ -1319,6 +1350,12 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      <CareBriefChatbot
+        visitPurpose={visitPurpose}
+        brief={verifiedBrief}
+        onAddQuestion={handleAddChatQuestion}
+      />
     </div>
   );
 }

@@ -280,3 +280,106 @@ export function getGeminiResponseJsonSchema(): Record<string, unknown> {
   void _omit;
   return rest;
 }
+
+export const ChatMessageSchema = z.object({
+  id: z.string().min(1),
+  role: z.enum(["user", "assistant"]),
+  content: z.string().min(1).max(3000),
+});
+
+export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+
+export const ChatBriefContextSchema = z.object({
+  visitPurpose: VisitPurposeSchema,
+  documentNames: z.array(z.string()),
+  excludedNames: z.array(z.string()),
+  allergies: z.array(
+    z.object({
+      label: z.string(),
+      citation: z.string(),
+    }),
+  ),
+  medications: z.array(
+    z.object({
+      name: z.string(),
+      dose: z.string(),
+      frequency: z.string(),
+      citation: z.string(),
+    }),
+  ),
+  conflicts: z.array(
+    z.object({
+      topic: z.string(),
+      summary: z.string(),
+      citation: z.string(),
+    }),
+  ),
+  missingFields: z.array(
+    z.object({
+      field: z.string(),
+      citation: z.string(),
+    }),
+  ),
+  unreadableItems: z.array(
+    z.object({
+      item: z.string(),
+      citation: z.string(),
+    }),
+  ),
+  familyNote: z.string().nullable(),
+  questions: z.array(z.string()),
+});
+
+export type ChatBriefContext = z.infer<typeof ChatBriefContextSchema>;
+
+export const ChatRequestSchema = z.object({
+  messages: z.array(ChatMessageSchema).min(1).max(20),
+  visitPurpose: VisitPurposeSchema,
+  briefContext: ChatBriefContextSchema.nullable().optional(),
+});
+
+export type ChatRequest = z.infer<typeof ChatRequestSchema>;
+
+export interface ChatResponse {
+  reply: string;
+  mode: "gemini" | "fallback";
+  suggestedQuestion?: string | null;
+}
+
+/**
+ * Extracts a compact, PII-minimal brief summary safe to send to /api/chat.
+ */
+export function buildChatBriefContext(
+  brief: VerifiedBrief,
+): ChatBriefContext {
+  return {
+    visitPurpose: brief.visitPurpose,
+    documentNames: brief.clinicalDocuments.map((d) => d.fileName),
+    excludedNames: brief.excludedDocuments.map((d) => d.fileName),
+    allergies: brief.allergies.map((a) => ({
+      label: a.displayLabel,
+      citation: `${a.source.fileName} p.${a.source.pageNumber}`,
+    })),
+    medications: brief.medications.map((m) => ({
+      name: m.name,
+      dose: m.dose,
+      frequency: m.frequency,
+      citation: `${m.source.fileName} p.${m.source.pageNumber}`,
+    })),
+    conflicts: brief.conflicts.map((c) => ({
+      topic: c.topic,
+      summary: c.summary,
+      citation: `${c.sourceA.fileName} p.${c.sourceA.pageNumber} vs ${c.sourceB.fileName} p.${c.sourceB.pageNumber}`,
+    })),
+    missingFields: brief.missingFields.map((m) => ({
+      field: m.field,
+      citation: `${m.source.fileName} p.${m.source.pageNumber}`,
+    })),
+    unreadableItems: brief.unreadableItems.map((u) => ({
+      item: u.item,
+      citation: `${u.source.fileName} p.${u.source.pageNumber}`,
+    })),
+    familyNote: brief.familyReported.textNote || brief.familyReported.voiceSummary,
+    questions: brief.questions.map((q) => q.question),
+  };
+}

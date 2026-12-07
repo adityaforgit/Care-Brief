@@ -11,6 +11,8 @@ import {
   MessageSquareQuote,
 } from "lucide-react";
 import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
+import CareBriefChatbot from "@/frontend/components/CareBriefChatbot";
+import type { ChatBriefContext, VisitPurpose } from "@/shared/schemas/carebrief.schema";
 
 type DemoCaseId = "A" | "B";
 
@@ -33,7 +35,7 @@ interface DemoCase {
   id: DemoCaseId;
   tabLabel: string;
   title: string;
-  visitFocus: string;
+  visitFocus: VisitPurpose;
   familyNote: string;
   documents: DemoDocument[];
   findings: DemoFinding[];
@@ -333,6 +335,40 @@ export default function DemoCasesView() {
           </section>
         </div>
       </main>
+
+      <CareBriefChatbot
+        visitPurpose={current.visitFocus}
+        demoBriefContext={
+          {
+            visitPurpose: current.visitFocus,
+            documentNames: current.documents.map((d) => d.name),
+            excludedNames: [],
+            allergies: [],
+            medications: [],
+            conflicts: current.findings
+              .filter((f) => f.severity === "conflict")
+              .map((f) => ({
+                topic: current.title,
+                summary: f.summary,
+                citation: f.citation,
+              })),
+            missingFields: current.findings
+              .filter((f) => f.severity === "missing")
+              .map((f) => ({
+                field: f.badge,
+                citation: f.citation,
+              })),
+            unreadableItems: current.findings
+              .filter((f) => f.severity === "unreadable")
+              .map((f) => ({
+                item: f.badge,
+                citation: f.citation,
+              })),
+            familyNote: current.familyNote,
+            questions: current.findings.map((f) => f.question),
+          } satisfies ChatBriefContext
+        }
+      />
     </div>
   );
 }

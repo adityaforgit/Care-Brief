@@ -24,7 +24,8 @@ import type {
 import { generateVisitBriefPdfBlob } from "@/frontend/services/a4-pdf-generator";
 
 interface BriefReviewViewProps {
-  initialBrief: VerifiedBrief;
+  brief: VerifiedBrief;
+  onBriefChange: (updater: (prev: VerifiedBrief) => VerifiedBrief) => void;
   onBack: () => void;
   onReset: () => void;
 }
@@ -58,18 +59,18 @@ function getVerificationBadge(status: QuoteVerificationStatus): {
 }
 
 export default function BriefReviewView({
-  initialBrief,
+  brief,
+  onBriefChange,
   onBack,
   onReset,
 }: BriefReviewViewProps) {
-  const [brief, setBrief] = useState<VerifiedBrief>(initialBrief);
   const [activeSource, setActiveSource] = useState<VerifiedSourceRef | null>(null);
   const [newQuestionText, setNewQuestionText] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const toggleQuestion = (id: string) => {
-    setBrief((prev) => ({
+    onBriefChange((prev) => ({
       ...prev,
       questions: prev.questions.map((q) =>
         q.id === id ? { ...q, selected: !q.selected } : q,
@@ -78,7 +79,7 @@ export default function BriefReviewView({
   };
 
   const updateQuestionText = (id: string, nextText: string) => {
-    setBrief((prev) => ({
+    onBriefChange((prev) => ({
       ...prev,
       questions: prev.questions.map((q) =>
         q.id === id ? { ...q, question: nextText } : q,
@@ -89,7 +90,7 @@ export default function BriefReviewView({
   const addCustomQuestion = () => {
     const trimmed = newQuestionText.trim();
     if (!trimmed) return;
-    setBrief((prev) => ({
+    onBriefChange((prev) => ({
       ...prev,
       questions: [
         ...prev.questions,
