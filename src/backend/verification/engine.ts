@@ -57,20 +57,94 @@ const NON_MEDICAL_KEYWORDS = [
   "bank statement",
 ];
 
+const NEGATION_TOKENS = new Set([
+  "no",
+  "not",
+  "none",
+  "nil",
+  "never",
+  "without",
+  "denies",
+  "denied",
+  "negative",
+  "absent",
+]);
+
+const CLINICAL_UNIT_TOKENS = new Set([
+  "mg",
+  "mcg",
+  "ug",
+  "g",
+  "kg",
+  "ml",
+  "l",
+  "dl",
+  "iu",
+  "u",
+  "meq",
+  "mmol",
+  "tablet",
+  "tablets",
+  "tab",
+  "capsule",
+  "capsules",
+  "cap",
+  "drop",
+  "drops",
+  "puff",
+  "puffs",
+]);
+
 /**
- * Normalizes text for resilient substring and token matching against PDF.js output.
+ * Normalizes text for resilient token and boundary matching against PDF.js output.
  */
 export function normalizeForMatch(text: string): string {
   return text
     .toLowerCase()
     .replace(/[\u2018\u2019\u201C\u201D]/g, "'")
-    .replace(/[^a-z0-9\s./-]/g, " ")
+    .replace(/(\d)(mg|mcg|ug|g|kg|ml|dl|iu|meq|mmol)\b/g, "$1 $2")
+    .replace(/[^a-z0-9.\s/-]/g, " ")
+    .replace(/(^|[^0-9])\.+|\.+([^0-9]|$)/g, "$1 $2")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+function hasContiguousTokenMatch(
+  pageTokens: string[],
+  quoteTokens: string[],
+): boolean {
+  if (quoteTokens.length === 0 || quoteTokens.length > pageTokens.length) {
+    return false;
+  }
+
+  for (let i = 0; i <= pageTokens.length - quoteTokens.length; i++) {
+    let allMatch = true;
+    for (let j = 0; j < quoteTokens.length; j++) {
+      if (pageTokens[i + j] !== quoteTokens[j]) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (!allMatch) continue;
+
+    // Reject a positive/truncated quote if immediately preceded by a negation word
+    const prevToken = i > 0 ? pageTokens[i - 1] : null;
+    if (
+      prevToken &&
+      NEGATION_TOKENS.has(prevToken) &&
+      !NEGATION_TOKENS.has(quoteTokens[0])
+    ) {
+      continue;
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
 /**
- * Cross-checks an extracted quote against PDF.js extracted pages.
+ * Cross-checks an extracted quote against the exact cited page from PDF.js output.
  */
 export function verifyQuoteAgainstPages(
   quote: string,
@@ -82,9 +156,10 @@ export function verifyQuoteAgainstPages(
     return "family_reported";
   }
 
-  const page =
-    pages.find((p) => p.fileId === fileId && p.pageNumber === pageNumber) ??
-    pages.find((p) => p.fileId === fileId);
+  // Must match the exact cited page; never fall back to a different page number
+  const page = pages.find(
+    (p) => p.fileId === fileId && p.pageNumber === pageNumber,
+  );
 
   if (!page) {
     return "source_needs_checking";
@@ -101,19 +176,39 @@ export function verifyQuoteAgainstPages(
     return "source_needs_checking";
   }
 
-  if (normalizedPage.includes(normalizedQuote)) {
+  const quoteTokens = normalizedQuote.split(" ").filter(Boolean);
+  const pageTokens = normalizedPage.split(" ").filter(Boolean);
+  const pageTokenSet = new Set(pageTokens);
+
+  // Every numeric value, clinical unit, and negation token in the quote must match on the page
+  for (const token of quoteTokens) {
+    const isCritical =
+      /\d/.test(token) ||
+      CLINICAL_UNIT_TOKENS.has(token) ||
+      NEGATION_TOKENS.has(token);
+    if (isCritical && !pageTokenSet.has(token)) {
+      return "source_needs_checking";
+    }
+  }
+
+  if (hasContiguousTokenMatch(pageTokens, quoteTokens)) {
     return "verified";
   }
 
-  // Fallback token overlap check for minor PDF line-wrap differences
-  const quoteTokens = normalizedQuote
-    .split(" ")
-    .filter((token) => token.length > 2);
+  // Fallback whole-token overlap check for minor PDF line-wrap differences
   if (quoteTokens.length >= 3) {
+    const quoteHasNegation = quoteTokens.some((t) => NEGATION_TOKENS.has(t));
+    if (!quoteHasNegation) {
+      const firstIdx = pageTokens.indexOf(quoteTokens[0]);
+      if (firstIdx > 0 && NEGATION_TOKENS.has(pageTokens[firstIdx - 1])) {
+        return "source_needs_checking";
+      }
+    }
+
     const matched = quoteTokens.filter((token) =>
-      normalizedPage.includes(token),
+      pageTokenSet.has(token),
     ).length;
-    if (matched / quoteTokens.length >= 0.8) {
+    if (matched / quoteTokens.length >= 0.85) {
       return "verified";
     }
   }

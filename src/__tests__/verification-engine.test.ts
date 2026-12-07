@@ -267,4 +267,103 @@ describe("CareBrief deterministic verification engine", () => {
     expect(brief.questions[0].id).toBe("q-8");
     expect(brief.questions.filter((q) => q.selected)).toHaveLength(6);
   });
+
+  it("flags dose or unit changes (5 mg -> 10 mg, 5 mg -> 5 mcg) as source_needs_checking", () => {
+    const pages: ExtractedPage[] = [
+      {
+        fileId: "doc-rx",
+        fileName: "Outpatient_Rx.pdf",
+        category: "Prescription",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: "Patient: Rajesh Sharma\nRx: Amlodipine 5 mg once daily in the evening.",
+      },
+    ];
+
+    expect(
+      verifyQuoteAgainstPages(
+        "Amlodipine 10 mg once daily in the evening",
+        "doc-rx",
+        1,
+        pages,
+      ),
+    ).toBe("source_needs_checking");
+
+    expect(
+      verifyQuoteAgainstPages(
+        "Amlodipine 5 mcg once daily in the evening",
+        "doc-rx",
+        1,
+        pages,
+      ),
+    ).toBe("source_needs_checking");
+
+    expect(
+      verifyQuoteAgainstPages(
+        "Amlodipine 5 mg once daily in the evening",
+        "doc-rx",
+        1,
+        pages,
+      ),
+    ).toBe("verified");
+  });
+
+  it("flags negation flips (No known drug allergies -> Known drug allergies) as source_needs_checking", () => {
+    const pagesWithNo: ExtractedPage[] = [
+      {
+        fileId: "doc-adm",
+        fileName: "Admission_Form.pdf",
+        category: "Admission Form",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: "Patient: Rajesh Sharma\nAllergies: No known drug allergies.",
+      },
+    ];
+
+    expect(
+      verifyQuoteAgainstPages("Known drug allergies", "doc-adm", 1, pagesWithNo),
+    ).toBe("source_needs_checking");
+
+    const pagesWithoutNo: ExtractedPage[] = [
+      {
+        fileId: "doc-adm-2",
+        fileName: "Admission_Form_2.pdf",
+        category: "Admission Form",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: "Patient: Rajesh Sharma\nKnown drug allergies: Penicillin hives.",
+      },
+    ];
+
+    expect(
+      verifyQuoteAgainstPages(
+        "No known drug allergies",
+        "doc-adm-2",
+        1,
+        pagesWithoutNo,
+      ),
+    ).toBe("source_needs_checking");
+  });
+
+  it("flags out-of-range page citations (page 9 on a 1-page PDF) as source_needs_checking", () => {
+    const onePagePdf: ExtractedPage[] = [
+      {
+        fileId: "doc-single",
+        fileName: "Single_Page_Discharge.pdf",
+        category: "Discharge Summary",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: "Patient: Rajesh Sharma\nAllergies: Severe Penicillin allergy.",
+      },
+    ];
+
+    expect(
+      verifyQuoteAgainstPages(
+        "Severe Penicillin allergy",
+        "doc-single",
+        9,
+        onePagePdf,
+      ),
+    ).toBe("source_needs_checking");
+  });
 });

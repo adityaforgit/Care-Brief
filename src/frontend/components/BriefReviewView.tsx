@@ -28,6 +28,7 @@ interface BriefReviewViewProps {
   onBriefChange: (updater: (prev: VerifiedBrief) => VerifiedBrief) => void;
   onBack: () => void;
   onReset: () => void;
+  backLabel?: string;
 }
 
 function getVerificationBadge(status: QuoteVerificationStatus): {
@@ -63,6 +64,7 @@ export default function BriefReviewView({
   onBriefChange,
   onBack,
   onReset,
+  backLabel = "Edit Files",
 }: BriefReviewViewProps) {
   const [activeSource, setActiveSource] = useState<VerifiedSourceRef | null>(null);
   const [newQuestionText, setNewQuestionText] = useState("");
@@ -219,7 +221,7 @@ export default function BriefReviewView({
             className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F4F6F8] px-3.5 py-1.5 text-xs font-semibold text-[#0D4F66] hover:border-[#0891B2] hover:bg-[#E6F4F8]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Edit Files
+            {backLabel}
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -229,10 +231,16 @@ export default function BriefReviewView({
               <span className="rounded-full bg-[#E6F4F8] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0D4F66]">
                 {brief.visitPurpose}
               </span>
-              <span className="rounded-full border border-[#E2E8F0] bg-[#F4F6F8] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#475569]">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  brief.analysisMode === "gemini"
+                    ? "border-teal-200 bg-teal-50 text-[#0D4F66]"
+                    : "border-amber-200 bg-amber-50 text-amber-900"
+                }`}
+              >
                 {brief.analysisMode === "gemini"
-                  ? "Gemini Flash-Lite"
-                  : "Deterministic Fallback"}
+                  ? "Gemini"
+                  : "Rule-based fallback"}
               </span>
             </div>
             {brief.fallbackReason && (

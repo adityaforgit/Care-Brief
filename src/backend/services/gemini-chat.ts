@@ -1,12 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
+import { callGeminiWithRetry } from "@/backend/services/gemini-retry";
 import type {
   ChatBriefContext,
   ChatRequest,
   ChatResponse,
 } from "@/shared/schemas/carebrief.schema";
-
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const ChatModelOutputSchema = z.object({
   reply: z.string().min(1),
@@ -192,16 +191,18 @@ export async function generateChatReply(
       parts: [{ text: msg.content }],
     }));
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents,
-      config: {
-        systemInstruction: systemPrompt,
-        temperature: 0.2,
-        responseMimeType: "application/json",
-        responseJsonSchema: getChatOutputJsonSchema(),
-      },
-    });
+    const response = await callGeminiWithRetry((model) =>
+      ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseJsonSchema: getChatOutputJsonSchema(),
+        },
+      }),
+    );
 
     const rawText = response.text;
     if (!rawText) {

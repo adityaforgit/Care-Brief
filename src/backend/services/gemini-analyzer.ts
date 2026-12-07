@@ -7,11 +7,13 @@ import {
   type VisitPurpose,
 } from "@/shared/schemas/carebrief.schema";
 import {
+  callGeminiWithRetry,
+  formatGeminiFallbackReason,
+} from "@/backend/services/gemini-retry";
+import {
   buildFallbackExtraction,
   runDeterministicVerification,
 } from "@/backend/verification/engine";
-
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 function getVisitFocusGuidance(visitPurpose: VisitPurpose): string {
   switch (visitPurpose) {
@@ -142,15 +144,17 @@ export async function analyzeMedicalPacket(
       }
     }
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [{ role: "user", parts }],
-      config: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseJsonSchema: getGeminiResponseJsonSchema(),
-      },
-    });
+    const response = await callGeminiWithRetry((model) =>
+      ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts }],
+        config: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+          responseJsonSchema: getGeminiResponseJsonSchema(),
+        },
+      }),
+    );
 
     const rawText = response.text;
     if (!rawText) {
@@ -170,8 +174,6 @@ export async function analyzeMedicalPacket(
       analysisMode: "gemini",
     });
   } catch (err) {
-    const reason =
-      err instanceof Error ? err.message : "Gemini request failed or quota exceeded.";
     const fallbackExtraction = buildFallbackExtraction({
       pages: input.pages,
       photos: input.photos,
@@ -184,7 +186,7 @@ export async function analyzeMedicalPacket(
       visitPurpose: input.visitPurpose,
       familyTextNote: input.familyTextNote,
       analysisMode: "fallback",
-      fallbackReason: `Gemini fallback active: ${reason}`,
+      fallbackReason: formatGeminiFallbackReason(err),
     });
   }
 }

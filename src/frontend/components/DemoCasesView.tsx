@@ -3,16 +3,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   FileText,
   HelpCircle,
+  Loader2,
   MessageSquareQuote,
+  Play,
 } from "lucide-react";
 import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
+import BriefReviewView from "@/frontend/components/BriefReviewView";
 import CareBriefChatbot from "@/frontend/components/CareBriefChatbot";
-import type { ChatBriefContext, VisitPurpose } from "@/shared/schemas/carebrief.schema";
+import type {
+  ChatBriefContext,
+  ExtractedPage,
+  VerifiedBrief,
+  VisitPurpose,
+} from "@/shared/schemas/carebrief.schema";
 
 type DemoCaseId = "A" | "B";
 
@@ -39,6 +48,7 @@ interface DemoCase {
   familyNote: string;
   documents: DemoDocument[];
   findings: DemoFinding[];
+  samplePages: ExtractedPage[];
 }
 
 const DEMO_CASES: Record<DemoCaseId, DemoCase> = {
@@ -83,6 +93,35 @@ const DEMO_CASES: Record<DemoCaseId, DemoCase> = {
           "Which alternative antibiotic classes are safest to note in the chart?",
       },
     ],
+    samplePages: [
+      {
+        fileId: "demo-a-doc-1",
+        fileName: "Discharge_Summary_2021.pdf",
+        category: "Discharge Summary",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: [
+          "Patient: Rajesh Sharma",
+          "MRN: MRN-DEMO-104",
+          "Date: 14 Nov 2021",
+          "Allergies: Severe Penicillin allergy (hives observed on ward).",
+          "Medications: Atorvastatin 20 mg once daily.",
+        ].join("\n"),
+      },
+      {
+        fileId: "demo-a-doc-2",
+        fileName: "Clinic_Admission_Form_2025.pdf",
+        category: "Admission Form",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: [
+          "Patient Name: Rajesh Sharma",
+          "MRN: MRN-DEMO-104",
+          "Date: 02 Feb 2025",
+          "Known Drug Allergies: No known allergies.",
+        ].join("\n"),
+      },
+    ],
   },
   B: {
     id: "B",
@@ -122,7 +161,36 @@ const DEMO_CASES: Record<DemoCaseId, DemoCase> = {
           "Smudged Amlodipine strength cannot be read safely and is never guessed.",
         citation: "Outpatient_Rx_Smudged.pdf p. 1",
         question:
-          "Is the prescribed evening Amlodipine strength 5 mg or 10 mg?",
+          "Can you confirm the prescribed evening amlodipine strength?",
+      },
+    ],
+    samplePages: [
+      {
+        fileId: "demo-b-doc-1",
+        fileName: "Outpatient_Rx_Smudged.pdf",
+        category: "Prescription",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: [
+          "Patient: Meera Sen",
+          "MRN: MRN-DEMO-209",
+          "Date: 19 Jan 2025",
+          "Rx: Amlodipine [smudged/illegible mg] once daily in the evening.",
+        ].join("\n"),
+      },
+      {
+        fileId: "demo-b-doc-2",
+        fileName: "Intake_Checklist_2025.pdf",
+        category: "Admission Form",
+        pageNumber: 1,
+        hasSelectableText: true,
+        text: [
+          "Patient: Meera Sen",
+          "MRN: MRN-DEMO-209",
+          "Date: 28 Jan 2025",
+          "Drug Allergies: [Blank]",
+          "Current Medications: [Blank]",
+        ].join("\n"),
       },
     ],
   },
@@ -142,7 +210,84 @@ function getBadgeStyle(severity: DemoFinding["severity"]): string {
 
 export default function DemoCasesView() {
   const [selectedCase, setSelectedCase] = useState<DemoCaseId>("A");
+  const [isRunning, setIsRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [liveBrief, setLiveBrief] = useState<VerifiedBrief | null>(null);
+
   const current = DEMO_CASES[selectedCase];
+
+  const handleSelectCase = (id: DemoCaseId) => {
+    setSelectedCase(id);
+    setLiveBrief(null);
+    setRunError(null);
+  };
+
+  const handleRunSample = async () => {
+    if (isRunning) return;
+    setIsRunning(true);
+    setRunError(null);
+
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitPurpose: current.visitFocus,
+          consentConfirmed: true,
+          pages: current.samplePages,
+          photos: [],
+          familyTextNote: current.familyNote,
+        }),
+      });
+
+      const payload = (await res.json()) as {
+        brief?: VerifiedBrief;
+        error?: string;
+      };
+
+      if (!res.ok || !payload.brief) {
+        throw new Error(payload.error || "Sample analysis failed.");
+      }
+
+      setLiveBrief(payload.brief);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setRunError(
+        err instanceof Error
+          ? err.message
+          : "Unable to analyze this sample right now.",
+      );
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleAddChatQuestion = (questionText: string) => {
+    setLiveBrief((prev) => {
+      if (!prev || prev.status !== "ok") return prev;
+      return {
+        ...prev,
+        questions: [
+          ...prev.questions,
+          {
+            id: `chat-${crypto.randomUUID()}`,
+            question: questionText,
+            focusRelevance: prev.visitPurpose,
+            priority: 2,
+            reason: "Drafted with CareBrief Assistant.",
+            selected: true,
+            source: {
+              fileId: "family",
+              fileName: "CareBrief Assistant",
+              pageNumber: 1,
+              quote: questionText,
+              verificationStatus: "family_reported",
+            },
+          },
+        ],
+      };
+    });
+  };
 
   return (
     <div className="min-h-screen w-full bg-[#F4F6F8] text-[#0F172A]">
@@ -196,177 +341,241 @@ export default function DemoCasesView() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-8">
-        {/* Title + Case Toggle */}
-        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
-              Demo Cases
-            </h1>
-            <p className="mt-1 text-sm text-[#475569]">
-              Compare sample inputs and the visit questions CareBrief generates.
-            </p>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Demo cases"
-            className="inline-flex gap-1.5 rounded-full border border-[#CBD5E1] bg-white p-1"
-          >
-            {(["A", "B"] as const).map((id) => {
-              const active = selectedCase === id;
-              return (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={active}
-                  type="button"
-                  onClick={() => setSelectedCase(id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-[#0D4F66] text-white"
-                      : "text-[#475569] hover:text-[#0D4F66]"
-                  }`}
-                >
-                  {DEMO_CASES[id].tabLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Clean 2-Column Inputs -> Brief Layout */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left: Sample Inputs */}
-          <section className="flex flex-col gap-4 lg:col-span-5">
-            <div className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-xs">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                Sample Inputs
+      {liveBrief ? (
+        <main className="relative z-10">
+          <BriefReviewView
+            brief={liveBrief}
+            onBriefChange={(updater) =>
+              setLiveBrief((prev) => (prev ? updater(prev) : prev))
+            }
+            onBack={() => setLiveBrief(null)}
+            onReset={() => setLiveBrief(null)}
+            backLabel="Back to Demo Cases"
+          />
+        </main>
+      ) : (
+        <main className="relative z-10 mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-8">
+          {/* Title + Case Toggle */}
+          <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+                Demo Cases
+              </h1>
+              <p className="mt-1 text-sm text-[#475569]">
+                Preview sample records or click <strong>Run this sample</strong> to test live analysis, source verification, and 1-page A4 export without uploading files.
               </p>
-
-              <ul className="mt-3.5 flex flex-col gap-3">
-                {current.documents.map((doc) => (
-                  <li
-                    key={doc.name}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F4F6F8]/65 p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D4F66]" aria-hidden="true" />
-                        {doc.name}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] text-[#64748B]">
-                        {doc.date}
-                      </span>
-                    </div>
-                    <p className="mt-2 font-mono text-[11px] leading-relaxed text-[#475569]">
-                      &ldquo;{doc.excerpt}&rdquo;
-                    </p>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-3.5 rounded-xl border border-[#B8DCE6] bg-[#E6F4F8]/50 p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[#0D4F66]">
-                  <MessageSquareQuote className="h-3.5 w-3.5 text-[#0891B2]" aria-hidden="true" />
-                  Family Note
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-                  &ldquo;{current.familyNote}&rdquo;
-                </p>
-              </div>
             </div>
-          </section>
 
-          {/* Right: Visit Brief Output */}
-          <section className="lg:col-span-7">
-            <div className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-xs sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
-                <div>
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0891B2]">
-                    {current.visitFocus}
+            <div
+              role="tablist"
+              aria-label="Demo cases"
+              className="inline-flex shrink-0 gap-1.5 rounded-full border border-[#CBD5E1] bg-white p-1"
+            >
+              {(["A", "B"] as const).map((id) => {
+                const active = selectedCase === id;
+                return (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => handleSelectCase(id)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-[#0D4F66] text-white"
+                        : "text-[#475569] hover:text-[#0D4F66]"
+                    }`}
+                  >
+                    {DEMO_CASES[id].tabLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {runError && (
+            <div
+              role="alert"
+              className="mb-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{runError}</span>
+            </div>
+          )}
+
+          {/* Clean 2-Column Inputs -> Brief Layout */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left: Sample Inputs + Run This Sample CTA */}
+            <section className="flex flex-col gap-4 lg:col-span-5">
+              <div className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    Sample Inputs
                   </p>
-                  <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">
-                    {current.title}
-                  </h2>
+                  <span className="rounded-full bg-[#E6F4F8] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0D4F66]">
+                    {current.visitFocus}
+                  </span>
                 </div>
-                <span className="rounded-full bg-[#E6F4F8] px-3 py-1 font-mono text-xs font-semibold text-[#0D4F66]">
-                  {current.findings.length} Questions
-                </span>
+
+                <ul className="mt-3.5 flex flex-col gap-3">
+                  {current.documents.map((doc) => (
+                    <li
+                      key={doc.name}
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F4F6F8]/65 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+                          <FileText
+                            className="h-3.5 w-3.5 shrink-0 text-[#0D4F66]"
+                            aria-hidden="true"
+                          />
+                          {doc.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-[#64748B]">
+                          {doc.date}
+                        </span>
+                      </div>
+                      <p className="mt-2 font-mono text-[11px] leading-relaxed text-[#475569]">
+                        &ldquo;{doc.excerpt}&rdquo;
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-3.5 rounded-xl border border-[#B8DCE6] bg-[#E6F4F8]/50 p-3.5">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-[#0D4F66]">
+                    <MessageSquareQuote
+                      className="h-3.5 w-3.5 text-[#0891B2]"
+                      aria-hidden="true"
+                    />
+                    Family Note
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+                    &ldquo;{current.familyNote}&rdquo;
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleRunSample()}
+                  disabled={isRunning}
+                  className="mt-4 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D4F66] disabled:opacity-60"
+                  style={{
+                    background: "linear-gradient(135deg, #0D4F66 0%, #0891B2 100%)",
+                  }}
+                >
+                  {isRunning ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      Running sample analysis...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                      Run this sample
+                    </>
+                  )}
+                </button>
               </div>
+            </section>
 
-              <div className="mt-4 flex flex-col gap-4">
-                {current.findings.map((finding) => (
-                  <article
-                    key={finding.id}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F4F6F8]/50 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getBadgeStyle(
-                          finding.severity,
-                        )}`}
-                      >
-                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                        {finding.badge}
-                      </span>
-                      <span className="font-mono text-[10px] text-[#64748B]">
-                        {finding.citation}
-                      </span>
-                    </div>
-
-                    <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
-                      {finding.summary}
+            {/* Right: Expected / Prewritten Preview */}
+            <section className="lg:col-span-7">
+              <div className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-xs sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
+                  <div>
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0891B2]">
+                      {current.visitFocus} · Sample Preview
                     </p>
+                    <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">
+                      {current.title}
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-[#E6F4F8] px-3 py-1 font-mono text-xs font-semibold text-[#0D4F66]">
+                    {current.findings.length} Questions
+                  </span>
+                </div>
 
-                    <div className="mt-3 rounded-lg border border-[#B8DCE6] bg-[#E6F4F8]/70 px-3.5 py-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#0D4F66]">
-                        <HelpCircle className="h-3.5 w-3.5 text-[#0891B2]" aria-hidden="true" />
-                        Ask Doctor
+                <div className="mt-4 flex flex-col gap-4">
+                  {current.findings.map((finding) => (
+                    <article
+                      key={finding.id}
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F4F6F8]/50 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getBadgeStyle(
+                            finding.severity,
+                          )}`}
+                        >
+                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                          {finding.badge}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#64748B]">
+                          {finding.citation}
+                        </span>
+                      </div>
+
+                      <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
+                        {finding.summary}
                       </p>
-                      <p className="mt-1 text-xs font-semibold leading-relaxed text-[#0F172A]">
-                        {finding.question}
-                      </p>
-                    </div>
-                  </article>
-                ))}
+
+                      <div className="mt-3 rounded-lg border border-[#B8DCE6] bg-[#E6F4F8]/70 px-3.5 py-2.5">
+                        <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#0D4F66]">
+                          <HelpCircle
+                            className="h-3.5 w-3.5 text-[#0891B2]"
+                            aria-hidden="true"
+                          />
+                          Ask Doctor
+                        </p>
+                        <p className="mt-1 text-xs font-semibold leading-relaxed text-[#0F172A]">
+                          {finding.question}
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
               </div>
-            </div>
-          </section>
-        </div>
-      </main>
+            </section>
+          </div>
+        </main>
+      )}
 
       <CareBriefChatbot
-        visitPurpose={current.visitFocus}
+        visitPurpose={liveBrief ? liveBrief.visitPurpose : current.visitFocus}
+        brief={liveBrief}
+        onAddQuestion={liveBrief ? handleAddChatQuestion : undefined}
         demoBriefContext={
-          {
-            visitPurpose: current.visitFocus,
-            documentNames: current.documents.map((d) => d.name),
-            excludedNames: [],
-            allergies: [],
-            medications: [],
-            conflicts: current.findings
-              .filter((f) => f.severity === "conflict")
-              .map((f) => ({
-                topic: current.title,
-                summary: f.summary,
-                citation: f.citation,
-              })),
-            missingFields: current.findings
-              .filter((f) => f.severity === "missing")
-              .map((f) => ({
-                field: f.badge,
-                citation: f.citation,
-              })),
-            unreadableItems: current.findings
-              .filter((f) => f.severity === "unreadable")
-              .map((f) => ({
-                item: f.badge,
-                citation: f.citation,
-              })),
-            familyNote: current.familyNote,
-            questions: current.findings.map((f) => f.question),
-          } satisfies ChatBriefContext
+          liveBrief
+            ? null
+            : ({
+                visitPurpose: current.visitFocus,
+                documentNames: current.documents.map((d) => d.name),
+                excludedNames: [],
+                allergies: [],
+                medications: [],
+                conflicts: current.findings
+                  .filter((f) => f.severity === "conflict")
+                  .map((f) => ({
+                    topic: current.title,
+                    summary: f.summary,
+                    citation: f.citation,
+                  })),
+                missingFields: current.findings
+                  .filter((f) => f.severity === "missing")
+                  .map((f) => ({
+                    field: f.badge,
+                    citation: f.citation,
+                  })),
+                unreadableItems: current.findings
+                  .filter((f) => f.severity === "unreadable")
+                  .map((f) => ({
+                    item: f.badge,
+                    citation: f.citation,
+                  })),
+                familyNote: current.familyNote,
+                questions: current.findings.map((f) => f.question),
+              } satisfies ChatBriefContext)
         }
       />
     </div>
