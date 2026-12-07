@@ -1,0 +1,282 @@
+import { z } from "zod";
+
+export const VISIT_PURPOSES = [
+  "General Consultation",
+  "Specialist Follow-up",
+  "Medication Review",
+  "Pre-Op Intake",
+] as const;
+
+export const VisitPurposeSchema = z.enum(VISIT_PURPOSES);
+export type VisitPurpose = z.infer<typeof VisitPurposeSchema>;
+
+export const PDF_CATEGORIES = [
+  "Discharge Summary",
+  "Prescription",
+  "Lab Report",
+  "Admission Form",
+  "Other",
+] as const;
+
+export const PdfCategorySchema = z.enum(PDF_CATEGORIES);
+export type PdfCategory = z.infer<typeof PdfCategorySchema>;
+
+export const PHOTO_CATEGORIES = [
+  "Handwritten Rx",
+  "Pill Bottle",
+  "Report Photo",
+  "Other",
+] as const;
+
+export const PhotoCategorySchema = z.enum(PHOTO_CATEGORIES);
+export type PhotoCategory = z.infer<typeof PhotoCategorySchema>;
+
+export const ExtractedPageSchema = z.object({
+  fileId: z.string().min(1),
+  fileName: z.string().min(1),
+  category: PdfCategorySchema,
+  pageNumber: z.number().int().min(1),
+  text: z.string(),
+  hasSelectableText: z.boolean(),
+  imageDataUrl: z.string().optional(),
+});
+
+export type ExtractedPage = z.infer<typeof ExtractedPageSchema>;
+
+export const PhotoPayloadSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  category: PhotoCategorySchema,
+  dataUrl: z.string().min(1),
+});
+
+export type PhotoPayload = z.infer<typeof PhotoPayloadSchema>;
+
+export const AnalyzeRequestSchema = z.object({
+  visitPurpose: VisitPurposeSchema,
+  consentConfirmed: z.boolean(),
+  pages: z.array(ExtractedPageSchema).min(1),
+  photos: z.array(PhotoPayloadSchema).default([]),
+  familyTextNote: z.string().max(4000).default(""),
+  voiceAudioDataUrl: z.string().optional(),
+});
+
+export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
+
+const SourceRefSchema = z.object({
+  fileId: z.string(),
+  fileName: z.string(),
+  pageNumber: z.number().int().min(1),
+  quote: z.string(),
+});
+
+export const RawGeminiExtractionSchema = z.object({
+  documents: z.array(
+    z.object({
+      fileId: z.string(),
+      fileName: z.string(),
+      classification: z.enum(["clinical", "non_medical"]),
+      documentType: z.string(),
+      reason: z.string(),
+      patientName: z.string().nullable(),
+      patientId: z.string().nullable(),
+      documentDate: z.string().nullable(),
+    }),
+  ),
+  allergies: z.array(
+    z.object({
+      substance: z.string(),
+      status: z.enum([
+        "confirmed_allergy",
+        "no_known_allergies",
+        "information_missing",
+        "unreadable",
+      ]),
+      reactionOrDetail: z.string().nullable(),
+      fileId: z.string(),
+      fileName: z.string(),
+      pageNumber: z.number().int().min(1),
+      quote: z.string(),
+    }),
+  ),
+  medications: z.array(
+    z.object({
+      name: z.string(),
+      dose: z.string(),
+      frequency: z.string(),
+      status: z.enum(["verified", "unreadable_dose", "information_missing"]),
+      fileId: z.string(),
+      fileName: z.string(),
+      pageNumber: z.number().int().min(1),
+      quote: z.string(),
+    }),
+  ),
+  conflicts: z.array(
+    z.object({
+      topic: z.string(),
+      severity: z.enum(["high", "medium"]),
+      summary: z.string(),
+      sourceA: SourceRefSchema,
+      sourceB: SourceRefSchema,
+    }),
+  ),
+  missingFields: z.array(
+    z.object({
+      field: z.string(),
+      context: z.string(),
+      fileId: z.string(),
+      fileName: z.string(),
+      pageNumber: z.number().int().min(1),
+      quote: z.string(),
+    }),
+  ),
+  unreadableItems: z.array(
+    z.object({
+      item: z.string(),
+      reason: z.string(),
+      fileId: z.string(),
+      fileName: z.string(),
+      pageNumber: z.number().int().min(1),
+      quote: z.string(),
+    }),
+  ),
+  caregiverSummary: z.object({
+    transcriptOrSummary: z.string().nullable(),
+    items: z.array(
+      z.object({
+        point: z.string(),
+        category: z.enum(["allergy", "medication", "symptom", "question"]),
+      }),
+    ),
+  }),
+  questions: z.array(
+    z.object({
+      id: z.string(),
+      question: z.string(),
+      focusRelevance: VisitPurposeSchema,
+      priority: z.number().int().min(1).max(3),
+      reason: z.string(),
+      fileId: z.string(),
+      fileName: z.string(),
+      pageNumber: z.number().int().min(1),
+      quote: z.string(),
+    }),
+  ),
+});
+
+export type RawGeminiExtraction = z.infer<typeof RawGeminiExtractionSchema>;
+
+export type QuoteVerificationStatus =
+  | "verified"
+  | "source_needs_checking"
+  | "image_derived"
+  | "family_reported";
+
+export interface VerifiedSourceRef {
+  fileId: string;
+  fileName: string;
+  pageNumber: number;
+  quote: string;
+  verificationStatus: QuoteVerificationStatus;
+}
+
+export interface VerifiedAllergy {
+  substance: string;
+  status: "confirmed_allergy" | "no_known_allergies" | "information_missing" | "unreadable";
+  displayLabel: string;
+  reactionOrDetail: string | null;
+  source: VerifiedSourceRef;
+}
+
+export interface VerifiedMedication {
+  name: string;
+  dose: string;
+  frequency: string;
+  status: "verified" | "unreadable_dose" | "information_missing";
+  source: VerifiedSourceRef;
+}
+
+export interface VerifiedConflict {
+  topic: string;
+  severity: "high" | "medium";
+  summary: string;
+  sourceA: VerifiedSourceRef;
+  sourceB: VerifiedSourceRef;
+}
+
+export interface VerifiedMissingField {
+  field: string;
+  label: "Information missing";
+  context: string;
+  source: VerifiedSourceRef;
+}
+
+export interface VerifiedUnreadableItem {
+  item: string;
+  label: "Unreadable";
+  reason: string;
+  source: VerifiedSourceRef;
+}
+
+export interface VerifiedQuestion {
+  id: string;
+  question: string;
+  focusRelevance: VisitPurpose;
+  priority: number;
+  reason: string;
+  selected: boolean;
+  source: VerifiedSourceRef;
+}
+
+export interface VerifiedBrief {
+  analysisMode: "gemini" | "fallback";
+  fallbackReason?: string;
+  visitPurpose: VisitPurpose;
+  generatedAt: string;
+  status: "ok" | "all_non_medical" | "patient_id_mismatch";
+  blockingReason?: string;
+  patientSummary: {
+    name: string | null;
+    identifier: string | null;
+  };
+  clinicalDocuments: Array<{
+    fileId: string;
+    fileName: string;
+    documentType: string;
+    patientName: string | null;
+    patientId: string | null;
+    documentDate: string | null;
+  }>;
+  excludedDocuments: Array<{
+    fileId: string;
+    fileName: string;
+    reason: string;
+  }>;
+  allergies: VerifiedAllergy[];
+  medications: VerifiedMedication[];
+  conflicts: VerifiedConflict[];
+  missingFields: VerifiedMissingField[];
+  unreadableItems: VerifiedUnreadableItem[];
+  familyReported: {
+    tag: "Family reported";
+    textNote: string | null;
+    voiceSummary: string | null;
+    items: Array<{ point: string; category: string }>;
+  };
+  questions: VerifiedQuestion[];
+  sourcePages: ExtractedPage[];
+}
+
+/**
+ * Produces a Gemini-compatible JSON Schema from RawGeminiExtractionSchema
+ * by stripping the top-level $schema URI rejected by responseJsonSchema.
+ */
+export function getGeminiResponseJsonSchema(): Record<string, unknown> {
+  const fullSchema = z.toJSONSchema(RawGeminiExtractionSchema) as Record<
+    string,
+    unknown
+  >;
+  const { $schema: _omit, ...rest } = fullSchema;
+  void _omit;
+  return rest;
+}

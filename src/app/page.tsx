@@ -2,8 +2,8 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import IntroSplash3D from "@/components/IntroSplash3D";
-import LandingPage from "@/components/LandingPage";
+import IntroSplash3D from "@/frontend/components/IntroSplash3D";
+import LandingPage from "@/frontend/components/LandingPage";
 
 function HomeContent() {
   const searchParams = useSearchParams();

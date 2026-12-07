@@ -190,12 +190,6 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
     return () => window.cancelAnimationFrame(frameId);
   }, [reducedMotion]);
 
-  const handleSkip = () => {
-    if (completedRef.current) return;
-    completedRef.current = true;
-    onCompleteRef.current();
-  };
-
   const stage = reducedMotion ? "final" : getStage(elapsedMs);
 
   // Stage-specific progress values
@@ -270,18 +264,6 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
       }`}
       aria-label="CareBrief introduction"
     >
-      {/* Top-right Skip intro pill */}
-      <div className="absolute right-6 top-6">
-        <button
-          type="button"
-          onClick={handleSkip}
-          aria-label="Skip intro"
-          className="rounded-full border border-[#CBD5E1] bg-white/90 px-4 py-1.5 text-sm font-medium text-[#0D4F66] shadow-xs transition-colors hover:border-[#0891B2] hover:bg-[#E6F4F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D4F66]"
-        >
-          Skip intro
-        </button>
-      </div>
-
       {/* Centered animation stage + spaced title block */}
       <div className="flex flex-col items-center">
         {/* 256px (h-64) orbital stage container */}

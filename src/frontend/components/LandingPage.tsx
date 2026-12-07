@@ -12,6 +12,7 @@ import {
   FileCheck2,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MessageSquarePlus,
   Mic,
   Pause,
@@ -24,26 +25,25 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { CareBriefLogoMark } from "@/components/IntroSplash3D";
+import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
+import BriefReviewView from "@/frontend/components/BriefReviewView";
+import {
+  blobToDataUrl,
+  extractPagesFromPdf,
+} from "@/frontend/services/pdf-extractor";
+import {
+  PDF_CATEGORIES,
+  PHOTO_CATEGORIES,
+  VISIT_PURPOSES,
+  type ExtractedPage,
+  type PdfCategory,
+  type PhotoCategory,
+  type PhotoPayload,
+  type VerifiedBrief,
+  type VisitPurpose,
+} from "@/shared/schemas/carebrief.schema";
 
-export type PdfCategory =
-  | "Discharge Summary"
-  | "Prescription"
-  | "Lab Report"
-  | "Admission Form"
-  | "Other";
-
-export type PhotoCategory =
-  | "Handwritten Rx"
-  | "Pill Bottle"
-  | "Report Photo"
-  | "Other";
-
-export type VisitPurpose =
-  | "General Consultation"
-  | "Specialist Follow-up"
-  | "Medication Review"
-  | "Pre-Op Intake";
+export type { PdfCategory, PhotoCategory, VisitPurpose };
 
 export interface AttachedPdf {
   id: string;
@@ -70,28 +70,6 @@ export interface AttachedVoiceNote {
   source: "recorded" | "uploaded";
   blob?: Blob;
 }
-
-const PDF_CATEGORIES: PdfCategory[] = [
-  "Discharge Summary",
-  "Prescription",
-  "Lab Report",
-  "Admission Form",
-  "Other",
-];
-
-const PHOTO_CATEGORIES: PhotoCategory[] = [
-  "Handwritten Rx",
-  "Pill Bottle",
-  "Report Photo",
-  "Other",
-];
-
-const VISIT_PURPOSES: VisitPurpose[] = [
-  "General Consultation",
-  "Specialist Follow-up",
-  "Medication Review",
-  "Pre-Op Intake",
-];
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -124,8 +102,9 @@ export default function LandingPage() {
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
   const [waveformBars, setWaveformBars] = useState<number[]>([22, 38, 28, 46, 32, 42, 24, 36, 30, 44, 26, 34]);
 
-  // Submission preview state
-  const [submittedPacket, setSubmittedPacket] = useState(false);
+  // Analysis & Review state
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [verifiedBrief, setVerifiedBrief] = useState<VerifiedBrief | null>(null);
 
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -169,17 +148,6 @@ export default function LandingPage() {
       urls.clear();
     };
   }, []);
-
-  useEffect(() => {
-    if (!submittedPacket) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSubmittedPacket(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [submittedPacket]);
 
   const addPdfFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -454,9 +422,78 @@ export default function LandingPage() {
     setVoiceNote(null);
     setFamilyTextNote("");
     setConsentChecked(false);
-    setSubmittedPacket(false);
+    setVerifiedBrief(null);
     setUploadError(null);
     setVoiceError(null);
+  };
+
+  const handlePrepareBrief = async () => {
+    if (!canPrepareBrief || isAnalyzing) return;
+    setIsAnalyzing(true);
+    setUploadError(null);
+
+    try {
+      const extractedPages: ExtractedPage[] = [];
+      for (const doc of pdfs) {
+        const docPages = await extractPagesFromPdf(doc);
+        extractedPages.push(...docPages);
+      }
+
+      if (extractedPages.length === 0) {
+        throw new Error("Could not read any pages from the attached PDFs.");
+      }
+
+      const photoPayloads: PhotoPayload[] = [];
+      for (const photo of photos) {
+        if (photo.file) {
+          const dataUrl = await blobToDataUrl(photo.file);
+          photoPayloads.push({
+            id: photo.id,
+            name: photo.name,
+            category: photo.category,
+            dataUrl,
+          });
+        }
+      }
+
+      let voiceAudioDataUrl: string | undefined;
+      if (voiceNote?.blob) {
+        voiceAudioDataUrl = await blobToDataUrl(voiceNote.blob);
+      }
+
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitPurpose,
+          consentConfirmed: consentChecked,
+          pages: extractedPages,
+          photos: photoPayloads,
+          familyTextNote,
+          voiceAudioDataUrl,
+        }),
+      });
+
+      const payload = (await res.json()) as {
+        brief?: VerifiedBrief;
+        error?: string;
+      };
+
+      if (!res.ok || !payload.brief) {
+        throw new Error(payload.error || "Analysis failed. Please try again.");
+      }
+
+      setVerifiedBrief(payload.brief);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : "Unable to process these files right now.",
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const handleGetStarted = () => {
@@ -502,18 +539,43 @@ export default function LandingPage() {
               aria-label="Preparation stages"
               className="hidden items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F4F6F8] px-3 py-1 text-xs font-medium text-[#64748B] md:flex"
             >
-              <span className="rounded-full bg-[#0D4F66] px-2 py-0.5 text-white">
+              <span
+                className={
+                  verifiedBrief
+                    ? "px-1 text-[#0D4F66]"
+                    : "rounded-full bg-[#0D4F66] px-2 py-0.5 text-white"
+                }
+              >
                 1. Intake
               </span>
               <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
-              <span>2. Source Check</span>
+              <span
+                className={
+                  verifiedBrief
+                    ? "rounded-full bg-[#0D4F66] px-2 py-0.5 text-white"
+                    : ""
+                }
+              >
+                2. Source Check
+              </span>
               <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
-              <span>3. A4 Visit Brief</span>
+              <span className={verifiedBrief ? "font-semibold text-[#0D4F66]" : ""}>
+                3. A4 Visit Brief
+              </span>
             </nav>
           </div>
         </div>
       </header>
 
+      {verifiedBrief ? (
+        <main className="relative z-10">
+          <BriefReviewView
+            initialBrief={verifiedBrief}
+            onBack={() => setVerifiedBrief(null)}
+            onReset={handleResetAll}
+          />
+        </main>
+      ) : (
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-8">
         {/* Hero Header */}
         <section className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -1144,15 +1206,24 @@ export default function LandingPage() {
               {/* Primary CTA */}
               <button
                 type="button"
-                disabled={!canPrepareBrief}
-                onClick={() => setSubmittedPacket(true)}
+                disabled={!canPrepareBrief || isAnalyzing}
+                onClick={handlePrepareBrief}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D4F66] disabled:cursor-not-allowed disabled:opacity-45"
                 style={{
                   background: "linear-gradient(135deg, #0D4F66 0%, #0891B2 100%)",
                 }}
               >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Prepare Visit Brief
+                {isAnalyzing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Analyzing records...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Prepare Visit Brief
+                  </>
+                )}
               </button>
 
               {!canPrepareBrief && (
@@ -1176,6 +1247,7 @@ export default function LandingPage() {
           </aside>
         </div>
       </main>
+      )}
 
       {/* Website Footer / Outro */}
       <footer className="relative z-10 mt-8 border-t border-[#CBD5E1]/80 bg-white/85 backdrop-blur-sm">
@@ -1247,97 +1319,6 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
-
-      {/* Interactive Submission Packet Preview Modal */}
-      {submittedPacket && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="packet-ready-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setSubmittedPacket(false);
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-lg rounded-2xl border border-[#CBD5E1] bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D5EBF1] text-[#0D4F66]">
-                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3
-                    id="packet-ready-title"
-                    className="text-lg font-bold text-[#0F172A]"
-                  >
-                    Visit Packet Ready for Analysis
-                  </h3>
-                  <p className="font-mono text-xs text-[#0891B2]">
-                    {visitPurpose} · Custom Medical Packet
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSubmittedPacket(false)}
-                aria-label="Close packet preview"
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F4F6F8] hover:text-[#0F172A]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F4F6F8] p-4 text-xs text-[#475569]">
-              <div className="flex justify-between py-1">
-                <span className="font-semibold text-[#0F172A]">Medical PDFs</span>
-                <span className="font-mono text-[#0D4F66]">
-                  {pdfs.length} {pdfs.length === 1 ? "document" : "documents"}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-[#E2E8F0] py-1">
-                <span className="font-semibold text-[#0F172A]">Record Photos</span>
-                <span className="font-mono text-[#0D4F66]">
-                  {photos.length} {photos.length === 1 ? "photo" : "photos"}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-[#E2E8F0] py-1">
-                <span className="font-semibold text-[#0F172A]">
-                  Family Voice / Note
-                </span>
-                <span className="font-mono text-[#0D4F66]">
-                  {voiceNote ? "Voice + " : ""}
-                  {familyTextNote.trim() ? "Written note" : voiceNote ? "Audio" : "None"}
-                </span>
-              </div>
-            </div>
-
-            <p className="mt-3 text-xs leading-relaxed text-[#64748B]">
-              Next step in the CareBrief flow: PDF.js text extraction, Gemini Flash-Lite
-              structured entity extraction, deterministic quote verification, and the
-              printable one-page A4 visit brief.
-            </p>
-
-            <div className="mt-5 flex flex-wrap justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSubmittedPacket(false)}
-                className="rounded-full border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#0D4F66] hover:bg-[#F4F6F8]"
-              >
-                Edit attachments
-              </button>
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className="rounded-full bg-[#0D4F66] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0891B2]"
-              >
-                Start new packet
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
