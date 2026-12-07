@@ -1,2 +1,101 @@
-# Care-Brief
-Care-Brief uses Gemini to turn medical records and family voice notes into a one-page summary for clinician review. It flags conflicting, missing or unreadable details and links entries to their original sources.
+# CareBrief
+
+**Bring your records. Know what to ask.**
+
+CareBrief helps patients and caregivers prepare for a clinical visit. It reads medical records and family notes, flags details that need clarification, and turns them into questions for the clinician. Each document finding includes a source reference you can inspect before exporting a one-page A4 brief.
+
+**[Try the two demo cases](https://care-brief-seven.vercel.app/demo)** · [Open the app](https://care-brief-seven.vercel.app/) · [Run locally](#run-locally) · [Explore the verification engine](src/backend/verification/engine.ts)
+
+Built by **Aditya Thakur** for **PromptWars × Hoollow 1.0** on Hack2Skill · Societal Benefit track
+
+## Try the demo
+
+Open the demo to explore two fictional cases without uploading a document.
+
+| Case | What the records say | What to look for |
+| --- | --- | --- |
+| **A · Allergy Conflict** | A 2021 discharge summary records a penicillin allergy with hives. A 2025 admission form says “No known allergies.” | The **Conflict** finding cites both PDFs. The caregiver’s recollection appears separately as a **Family Note**. |
+| **B · Missing & Unreadable** | An intake checklist has blank allergy and medication fields. A prescription names amlodipine, but the strength is smudged. | CareBrief gives the blank fields and unreadable dose separate labels. Each finding has a question for the visit. |
+
+**What counts as verified?** A source check compares an extracted quote with the cited page. A match establishes what the record says. The clinician determines which allergy or medication entry is accurate.
+
+## Who it helps
+
+A family preparing for a specialist visit may have a discharge PDF, a photo of a handwritten prescription and a recollection of a past reaction. CareBrief keeps track of where each detail came from so the family can find the original wording and bring unresolved questions to the appointment.
+
+## From records to a visit brief
+
+1. **Add records.** Upload medical PDFs and optionally attach prescription or medication-label photos. Record a family note, upload audio or type the recollection.
+2. **Choose the visit focus.** Select general consultation, specialist follow-up, medication review or pre-op intake. This determines which questions receive priority.
+3. **Confirm analysis.** PDF.js extracts page text in the browser and prepares images for scanned pages. After consent, the application submits the selected material for analysis.
+4. **Review findings.** Open a citation to compare the extracted quote with the page text or scanned image. Caregiver observations carry the label **Family reported**.
+5. **Prepare questions.** Edit a question, add your own or choose which questions to print. **Ask CareBrief** uses the active brief to help draft follow-up questions. Local edits require no additional Gemini call.
+6. **Export the brief.** The browser generates an A4 PDF with priority questions, conflicts, medication and allergy details, family context and a source index.
+
+## Gemini and source verification
+
+Gemini extracts structured details from text, images and audio. Zod validates the data shape. TypeScript rules then compare patient identifiers, allergy entries and supporting quotes.
+
+![CareBrief processing flow from consent through source checks to clinical review and PDF export](docs/carebrief-architecture.png)
+
+| Check | Application behavior |
+| --- | --- |
+| Patient identity | Conflicting identifiers across clinical PDFs block combined brief generation. |
+| Document relevance | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason. |
+| Quote matching | The engine compares normalized text and token overlap on the cited page. Unmatched quotes carry **Source needs checking**. |
+| Scanned pages | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence. |
+| Missing or unreadable details | Blank fields remain missing. An illegible dose remains unreadable. |
+| Gemini availability | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. The API reports which mode produced the result. |
+
+## Technology and repository guide
+
+| Component | Technology | Implementation |
+| --- | --- | --- |
+| Intake and review | Next.js App Router, React, TypeScript, Tailwind CSS, Lucide | [Frontend components](src/frontend/components/) |
+| Analysis and chat | Google Gen AI SDK, Gemini 3.5 Flash-Lite | [Server services](src/backend/services/) |
+| Validation and comparison | Zod and deterministic TypeScript rules | [Schemas](src/shared/schemas/carebrief.schema.ts) · [Verification engine](src/backend/verification/engine.ts) |
+| Document processing and export | PDF.js and React PDF Renderer | [PDF extraction](src/frontend/services/pdf-extractor.ts) · [A4 generation](src/frontend/services/a4-pdf-generator.tsx) |
+| Quality checks | Vitest, TypeScript and ESLint | [Test suites](src/__tests__/) |
+
+### API routes
+
+| Route | Input and result |
+| --- | --- |
+| [`POST /api/analyze`](src/app/api/analyze/route.ts) | Accepts consent, visit focus, extracted pages and optional photos, audio or notes. Returns the brief, analysis mode and status such as `ok`, `all_non_medical` or `patient_id_mismatch`. |
+| [`POST /api/chat`](src/app/api/chat/route.ts) | Accepts messages, visit focus and optional brief context. Returns a reply, processing mode and an optional question to add to the brief. |
+
+## Run locally
+
+Use Node.js 22 and npm.
+
+```bash
+git clone https://github.com/adityaforgit/Care-Brief.git
+cd Care-Brief
+npm ci
+npm run dev
+```
+
+Open [the local demo](http://localhost:3000/demo). To enable live extraction, add your key to `.env.local` in the project root and restart the development server.
+
+```dotenv
+GEMINI_API_KEY=your_google_ai_studio_key
+```
+
+For Vercel, set the same variable in the project's environment settings and redeploy. Keep the key server-side and exclude `.env.local` from commits.
+
+## Testing and accessibility
+
+The verification suite covers the demo rules, quote matching, unrelated documents and patient identity conflicts. The assistant suite covers brief-based answers, questions about analysis mode and handling of diagnostic requests.
+
+```bash
+npm test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+The intake supports written notes as an alternative to audio. The intro respects reduced-motion preferences. Findings include text labels that explain the issue alongside its visual styling.
+
+## Privacy and clinical scope
+
+Use fictional records when evaluating the public demo. Live analysis sends the submitted content to Google Gemini after consent. CareBrief prepares questions for a visit. Diagnosis, prescribing and decisions about a medication or allergy belong to the treating clinician.
