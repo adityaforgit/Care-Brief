@@ -124,5 +124,37 @@ describe.each(["gemini", "fallback"] as const)(
     ])("does not flag %s", async (_description, first, second) => {
       expect(await analyzeRecords(first, second)).toEqual([]);
     });
+
+    const repeatedRx = "Rx: Crocin Advance 500 mg once daily";
+
+    it("keeps both identical prescriptions when the records name different doctors", async () => {
+      const duplicates = await analyzeRecords(
+        repeatedRx,
+        `Doctor: Dr. Asha Rao, MBBS\n${repeatedRx}`,
+        `Prescribed by: Dr. Kiran Shah\n${repeatedRx}`,
+      );
+      expect(duplicates).toHaveLength(1);
+      expect(
+        duplicates[0].entries.map(({ source }) => source.fileName),
+      ).toEqual(["Prescription-2.pdf", "Prescription-3.pdf"]);
+    });
+
+    it("collapses identical prescriptions from the same named doctor", async () => {
+      expect(
+        await analyzeRecords(
+          `Doctor: Dr. Asha Rao, MBBS\n${repeatedRx}`,
+          `Doctor: ASHA RAO\n${repeatedRx}`,
+        ),
+      ).toEqual([]);
+    });
+
+    it("collapses identical prescriptions when one doctor is unknown", async () => {
+      expect(
+        await analyzeRecords(
+          `Doctor: Unknown\n${repeatedRx}`,
+          `Dr. Asha Rao\n${repeatedRx}`,
+        ),
+      ).toEqual([]);
+    });
   },
 );

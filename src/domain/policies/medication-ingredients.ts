@@ -1,5 +1,6 @@
 import { normalizeForMatch } from "@/domain/policies/quote-matcher";
 import type {
+  ExtractedPage,
   PossibleDuplicateIngredient,
   VerifiedMedication,
 } from "@/shared/schemas/carebrief.schema";
@@ -64,15 +65,50 @@ export function resolveMedicationIngredients(name: string, dose: string) {
   return { product: distinct.join("+"), ingredients: distinct };
 }
 
+const PRESCRIBER_LINE =
+  /^[ \t]*(?:(?:prescriber|doctor|physician)(?:[ \t]+name)?[ \t]*:[ \t]*|prescribed[ \t]+by[ \t]*:?[ \t]+|(?=dr\.[ \t]*))([^\r\n]+)$/gim;
+
+function readPrescribers(pages: readonly ExtractedPage[]) {
+  const byFile = new Map<string, string | null>();
+  for (const { fileId, text } of pages) {
+    for (const [, label] of text.matchAll(PRESCRIBER_LINE)) {
+      const name = label
+        .trim()
+        .replace(/^dr(?:\.[ \t]*|[ \t]+)/i, "")
+        .replace(/[, (]+(?:mbbs|md|ms|dnb)\b.*$/i, "")
+        .trim();
+      if (!/^[\p{L}\p{M} .’'-]+$/u.test(name)) continue;
+      const normalized = normalizeForMatch(name.replace(/[-‐‑–]/g, " "));
+      if (
+        !normalized ||
+        /^(?:unknown|none|na|n a|not (?:available|provided|specified|recorded))$/.test(
+          normalized,
+        )
+      )
+        continue;
+
+      const previous = byFile.get(fileId);
+      // Treat a file with multiple named doctors as ambiguous.
+      byFile.set(
+        fileId,
+        previous === undefined || previous === normalized ? normalized : null,
+      );
+    }
+  }
+  return byFile;
+}
+
 export function findPossibleDuplicateIngredients(
   medications: readonly VerifiedMedication[],
+  pages: readonly ExtractedPage[],
 ): PossibleDuplicateIngredient[] {
-  const byIngredient = new Map<
-    string,
-    PossibleDuplicateIngredient["entries"]
-  >();
-  const prescriptions = new Set<string>();
-  const citedPrescriptions = new Set<string>();
+  type Prescription = Map<
+    string | null,
+    PossibleDuplicateIngredient["entries"][number]
+  >;
+  const byIngredient = new Map<string, Prescription[]>();
+  const prescriptions = new Map<string, Prescription>();
+  const prescribers = readPrescribers(pages);
 
   for (const { name, dose, frequency, source } of medications) {
     if (
@@ -93,24 +129,31 @@ export function findPossibleDuplicateIngredients(
       normalizeForMatch(frequency),
     ]);
     const citedPrescription = JSON.stringify([identity.product, quote]);
-    if (
-      prescriptions.has(reference) ||
-      citedPrescriptions.has(citedPrescription)
-    )
+    const doctor = prescribers.get(source.fileId) ?? null;
+    const existing =
+      prescriptions.get(reference) ?? prescriptions.get(citedPrescription);
+    if (existing) {
+      if (doctor && !existing.has(doctor)) {
+        existing.delete(null);
+        existing.set(doctor, { name, source });
+      }
       continue;
-    prescriptions.add(reference);
-    citedPrescriptions.add(citedPrescription);
+    }
+
+    const prescription: Prescription = new Map([[doctor, { name, source }]]);
+    prescriptions.set(reference, prescription);
+    prescriptions.set(citedPrescription, prescription);
 
     for (const ingredient of identity.ingredients) {
       const entries = byIngredient.get(ingredient) ?? [];
-      entries.push({ name, source });
+      entries.push(prescription);
       byIngredient.set(ingredient, entries);
     }
   }
 
   return Array.from(byIngredient, ([ingredient, entries]) => ({
     ingredient,
-    entries,
+    entries: entries.flatMap((prescription) => [...prescription.values()]),
     question:
       "Can my clinician or pharmacist confirm which of these medicines are current?",
   })).filter(({ entries }) => entries.length >= 2);

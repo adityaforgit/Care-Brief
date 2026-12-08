@@ -333,7 +333,10 @@ export function runDeterministicVerification(params: {
     excludedDocuments: excludedDocs,
     allergies,
     medications,
-    possibleDuplicates: findPossibleDuplicateIngredients(medications),
+    possibleDuplicates: findPossibleDuplicateIngredients(
+      medications,
+      clinicalPages,
+    ),
     conflicts,
     missingFields,
     unreadableItems,
