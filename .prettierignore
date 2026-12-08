@@ -7,5 +7,4 @@ test-results/
 next-env.d.ts
 package-lock.json
 AGENTS.md
-CHANGELOG.md
 public/pdf.worker.min.mjs
