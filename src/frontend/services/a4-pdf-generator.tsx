@@ -1,3 +1,8 @@
+import {
+  buildReviewActions,
+  CLINICIAN_CONFIRMATION,
+  EMERGENCY_MESSAGE,
+} from "@/frontend/data/review-actions";
 import { MAX_A4_QUESTIONS } from "@/shared/limits";
 import type {
   VerifiedBrief,
@@ -38,6 +43,7 @@ function citation(source: VerifiedSourceRef, filenameLength = 42): string {
  */
 export async function generateVisitBriefPdfBlob(
   brief: VerifiedBrief,
+  checkedActionIds: ReadonlySet<string> = new Set(),
 ): Promise<Blob> {
   const { Document, Page, StyleSheet, Text, View, pdf } =
     await import("@react-pdf/renderer");
@@ -112,6 +118,12 @@ export async function generateVisitBriefPdfBlob(
       textTransform: "uppercase",
       letterSpacing: 0.4,
       marginBottom: 4,
+    },
+    emergencyNote: {
+      fontSize: 8,
+      fontFamily: "Helvetica-Bold",
+      color: "#9F1239",
+      marginBottom: 5,
     },
     alertGrid: {
       flexDirection: "row",
@@ -203,30 +215,17 @@ export async function generateVisitBriefPdfBlob(
     (q) => q.selected && q.question.trim(),
   );
   const selectedQuestions = requestedQuestions.slice(0, MAX_A4_QUESTIONS);
+  const { actions, remainingFlags } = buildReviewActions(brief);
+  const visibleActions = actions.slice(0, MAX_PDF_ALERTS);
 
   const alerts: Array<{
-    kind: "conflict" | "missing" | "unreadable" | "duplicate";
+    kind: "conflict" | "missing" | "unreadable";
     title: string;
     detail: string;
     citations: string[];
   }> = [];
 
-  const possibleDuplicates = brief.possibleDuplicates ?? [];
-  possibleDuplicates.forEach(({ ingredient, question, entries }) => {
-    alerts.push({
-      kind: "duplicate",
-      title: `POSSIBLE DUPLICATE: ${ingredient}`,
-      detail: question,
-      citations: entries
-        .slice(0, 2)
-        .map(
-          ({ name, source }) =>
-            `${truncate(name, 19)} · ${citation(source, 26)}`,
-        ),
-    });
-  });
-
-  brief.conflicts.forEach((c) => {
+  remainingFlags.conflicts.forEach((c) => {
     alerts.push({
       kind: "conflict",
       title: `CONFLICT: ${truncate(c.topic, 90)}`,
@@ -235,7 +234,7 @@ export async function generateVisitBriefPdfBlob(
     });
   });
 
-  brief.missingFields.forEach((m) => {
+  remainingFlags.missingFields.forEach((m) => {
     alerts.push({
       kind: "missing",
       title: `${m.label.toUpperCase()}: ${truncate(m.field, 75)}`,
@@ -246,7 +245,7 @@ export async function generateVisitBriefPdfBlob(
     });
   });
 
-  brief.unreadableItems.forEach((u) => {
+  remainingFlags.unreadableItems.forEach((u) => {
     alerts.push({
       kind: "unreadable",
       title: `${u.label.toUpperCase()}: ${truncate(u.item, 75)}`,
@@ -257,7 +256,9 @@ export async function generateVisitBriefPdfBlob(
     });
   });
 
-  const visibleAlerts = alerts.slice(0, MAX_PDF_ALERTS);
+  // Keep both sections within the same three-row budget, even when a section has an odd number of cards.
+  const actionSlots = visibleActions.length + (visibleActions.length % 2);
+  const visibleAlerts = alerts.slice(0, MAX_PDF_ALERTS - actionSlots);
   const visibleMeds = brief.medications.slice(0, MAX_PDF_MEDICATIONS);
   const dateStr = new Date(brief.generatedAt).toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -289,6 +290,38 @@ export async function generateVisitBriefPdfBlob(
               · {dateStr}
             </Text>
           </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Action now</Text>
+          <Text style={styles.emergencyNote}>{EMERGENCY_MESSAGE} (India)</Text>
+          {visibleActions.length > 0 && (
+            <View style={styles.alertGrid}>
+              {visibleActions.map((action) => (
+                <View key={action.id} style={styles.alertCard}>
+                  <Text style={styles.cardTitle}>
+                    {action.label ? `${action.label.toUpperCase()}: ` : ""}
+                    {truncate(action.title, 85)}
+                  </Text>
+                  <Text style={styles.citation}>
+                    {action.priority} priority · {CLINICIAN_CONFIRMATION} ·{" "}
+                    {checkedActionIds.has(action.id)
+                      ? "Checked against source"
+                      : "Source check pending"}
+                  </Text>
+                  <Text style={styles.cardBody}>{action.question}</Text>
+                  {action.citations
+                    .slice(0, 2)
+                    .map(({ name, source }, index) => (
+                      <Text key={index} style={styles.citation}>
+                        Source: {name ? `${truncate(name, 19)} · ` : ""}
+                        {citation(source, name ? 26 : 42)}
+                      </Text>
+                    ))}
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         {brief.excludedDocuments.length > 0 && (
@@ -442,7 +475,8 @@ export async function generateVisitBriefPdfBlob(
           </Text>
           <Text>
             {alerts.length > visibleAlerts.length ||
-            possibleDuplicates.some(({ entries }) => entries.length > 2) ||
+            actions.length > visibleActions.length ||
+            actions.some(({ citations }) => citations.length > 2) ||
             requestedQuestions.length > selectedQuestions.length ||
             brief.allergies.length > 4 ||
             brief.medications.length > visibleMeds.length

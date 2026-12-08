@@ -8,12 +8,14 @@ import {
   MessageSquareQuote,
   Pill,
 } from "lucide-react";
+import ActionNowPanel from "@/frontend/components/review/ActionNowPanel";
 import BlockingAlertCard from "@/frontend/components/review/BlockingAlertCard";
 import QuestionsEditorSection from "@/frontend/components/review/QuestionsEditorSection";
 import ReviewNotices from "@/frontend/components/review/ReviewNotices";
 import SafetyFlagsSection from "@/frontend/components/review/SafetyFlagsSection";
 import SourceCheckPanel from "@/frontend/components/review/SourceCheckPanel";
 import { getVerificationBadge } from "@/frontend/components/review/verification-badges";
+import { buildReviewActions } from "@/frontend/data/review-actions";
 import { generateVisitBriefPdfBlob } from "@/frontend/services/a4-pdf-generator";
 import type {
   VerifiedBrief,
@@ -40,6 +42,9 @@ export default function BriefReviewView({
   );
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [checkedActionIds, setCheckedActionIds] = useState(
+    () => new Set<string>(),
+  );
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export default function BriefReviewView({
     setIsExporting(true);
     setExportError(null);
     try {
-      const blob = await generateVisitBriefPdfBlob(brief);
+      const blob = await generateVisitBriefPdfBlob(brief, checkedActionIds);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -77,6 +82,7 @@ export default function BriefReviewView({
     );
   }
 
+  const { actions, remainingFlags } = buildReviewActions(brief);
   const matchedSourcePage = activeSource
     ? (brief.sourcePages.find(
         (p) =>
@@ -159,6 +165,13 @@ export default function BriefReviewView({
         </div>
       )}
 
+      <ActionNowPanel
+        actions={actions}
+        checkedIds={checkedActionIds}
+        setCheckedIds={setCheckedActionIds}
+        onSelectSource={setActiveSource}
+      />
+
       <ReviewNotices notices={brief.reviewNotices} />
 
       {brief.excludedDocuments.length > 0 && (
@@ -179,10 +192,7 @@ export default function BriefReviewView({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
           <SafetyFlagsSection
-            conflicts={brief.conflicts}
-            possibleDuplicates={brief.possibleDuplicates}
-            missingFields={brief.missingFields}
-            unreadableItems={brief.unreadableItems}
+            {...remainingFlags}
             onSelectSource={setActiveSource}
           />
 

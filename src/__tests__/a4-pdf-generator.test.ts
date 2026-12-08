@@ -7,6 +7,7 @@ import {
 import { DEMO_CASES } from "@/frontend/data/demo-cases";
 import { medicationPages } from "./fixtures/medication-pages";
 import { generateVisitBriefPdfBlob } from "@/frontend/services/a4-pdf-generator";
+import { buildReviewActions } from "@/frontend/data/review-actions";
 
 function sampleBrief() {
   const input = {
@@ -26,9 +27,10 @@ function sampleBrief() {
 }
 
 describe("A4 visit brief export", () => {
-  it.each([false, true])(
-    "exports one true A4 page with a readable footer (crowded: %s)",
-    async (crowded) => {
+  it.each(["standard", "crowded", "crowded actions"])(
+    "exports one true A4 page with a readable footer (%s)",
+    async (scenario) => {
+      const crowded = scenario !== "standard";
       const brief = sampleBrief();
       if (crowded) {
         const longName =
@@ -65,7 +67,21 @@ describe("A4 visit brief export", () => {
         ];
       }
 
-      const blob = await generateVisitBriefPdfBlob(brief);
+      if (scenario === "crowded actions") {
+        brief.conflicts = brief.conflicts.map((conflict, index) => ({
+          ...conflict,
+          topic: `Allergy conflict ${index + 1} in the compared records`,
+          sourceA: { ...conflict.sourceA, pageNumber: index + 1 },
+        }));
+      }
+
+      const duplicate = buildReviewActions(brief).actions.find(
+        ({ kind }) => kind === "possible-duplicate",
+      )!;
+      const blob = await generateVisitBriefPdfBlob(
+        brief,
+        new Set([duplicate.id]),
+      );
       const loadingTask = getDocument({
         data: new Uint8Array(await blob.arrayBuffer()),
         useSystemFonts: true,
@@ -83,6 +99,14 @@ describe("A4 visit brief export", () => {
         );
         const text = items.map((item) => item.str).join(" ");
         const footer = items.find((item) => item.str.startsWith("Sources:"));
+        expect(text.indexOf("ACTION NOW")).toBeGreaterThan(-1);
+        expect(text.indexOf("ACTION NOW")).toBeLessThan(
+          text.indexOf("PRIORITY QUESTIONS"),
+        );
+        expect(text).toContain("Severe symptoms right now? Call 112 or 108.");
+        expect(text).toContain("Needs clinician confirmation");
+        expect(text).toContain("Checked against source");
+        expect(text.match(/POSSIBLE DUPLICATE: paracetamol/g)).toHaveLength(1);
         expect(text).toContain("Caregiver Context".toUpperCase());
         expect(text).toContain("Rule-based candidate");
         expect(text).toContain("POSSIBLE DUPLICATE: paracetamol");

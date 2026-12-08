@@ -2,7 +2,6 @@
 
 import { AlertTriangle } from "lucide-react";
 import type {
-  PossibleDuplicateIngredient,
   VerifiedConflict,
   VerifiedMissingField,
   VerifiedSourceRef,
@@ -12,7 +11,6 @@ import { getVerificationBadge } from "@/frontend/components/review/verification-
 
 interface SafetyFlagsSectionProps {
   conflicts: VerifiedConflict[];
-  possibleDuplicates?: PossibleDuplicateIngredient[];
   missingFields: VerifiedMissingField[];
   unreadableItems: VerifiedUnreadableItem[];
   onSelectSource: (source: VerifiedSourceRef) => void;
@@ -20,14 +18,12 @@ interface SafetyFlagsSectionProps {
 
 export default function SafetyFlagsSection({
   conflicts,
-  possibleDuplicates = [],
   missingFields,
   unreadableItems,
   onSelectSource,
 }: SafetyFlagsSectionProps) {
   if (
     conflicts.length === 0 &&
-    possibleDuplicates.length === 0 &&
     missingFields.length === 0 &&
     unreadableItems.length === 0
   ) {
@@ -40,34 +36,6 @@ export default function SafetyFlagsSection({
         Safety Flags &amp; Clarification Needed
       </h2>
       <div className="mt-3.5 flex flex-col gap-3">
-        {possibleDuplicates.map(({ ingredient, entries, question }) => (
-          <article
-            key={ingredient}
-            className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"
-          >
-            <h3 className="text-sm font-bold text-amber-900">
-              Possible duplicate · {ingredient}
-            </h3>
-            <p className="mt-1 text-xs text-[#334155]">{question}</p>
-            <ul
-              className="mt-2 flex flex-wrap gap-2"
-              aria-label="Medication citations"
-            >
-              {entries.map(({ name, source }, index) => (
-                <li key={`${source.fileId}-${source.pageNumber}-${index}`}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectSource(source)}
-                    className="rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-left text-xs font-semibold text-[#0D4F66] hover:underline"
-                  >
-                    {name} · {source.fileName} p.{source.pageNumber}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-
         {conflicts.map((conflict, idx) => (
           <article
             key={`${conflict.topic}-${idx}`}

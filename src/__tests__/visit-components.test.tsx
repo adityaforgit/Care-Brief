@@ -148,6 +148,39 @@ it("opens both medication citations and shows the confirmation question", async 
   expect(within(sourcePanel).getByText("“Rx: Ibuprofen 200 mg”")).toBeTruthy();
 });
 
+it("keeps clinician confirmation visible after marking an action checked against its source", async () => {
+  const brief = await makeFallbackBrief();
+  render(
+    <BriefReviewView
+      brief={brief}
+      onBriefChange={vi.fn()}
+      onBack={vi.fn()}
+      onReset={vi.fn()}
+    />,
+  );
+
+  const actions = within(screen.getByRole("region", { name: "Action now" }));
+  expect(screen.getAllByRole("heading", { level: 2 })[0].textContent).toBe(
+    "Action now",
+  );
+  expect(actions.getByText("High priority")).toBeTruthy();
+  expect(
+    actions.getByText(/Severe symptoms right now\? Call 112 or 108/),
+  ).toBeTruthy();
+  const checkbox = actions.getByRole<HTMLInputElement>("checkbox", {
+    name: /Checked against source for Penicillin Allergy Conflict/,
+  });
+  expect(checkbox.checked).toBe(false);
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+  expect(actions.getByText("Needs clinician confirmation")).toBeTruthy();
+  expect(
+    screen.getAllByRole("heading", { name: "Penicillin Allergy Conflict" }),
+  ).toHaveLength(1);
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(false);
+});
+
 it("returns focus to the chat launcher after Escape", () => {
   vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
   render(<CareBriefChatbot visitPurpose="General Consultation" />);
