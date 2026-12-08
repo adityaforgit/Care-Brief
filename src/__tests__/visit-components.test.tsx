@@ -18,6 +18,7 @@ import VoiceNoteCard from "@/frontend/components/intake/VoiceNoteCard";
 import { DEMO_CASES } from "@/frontend/data/demo-cases";
 import { extractPagesFromPdf } from "@/frontend/services/pdf-extractor";
 import { buildChatBriefContext } from "@/shared/schemas/carebrief.schema";
+import { medicationPages } from "./fixtures/medication-pages";
 
 vi.mock("@/frontend/services/pdf-extractor", () => ({
   extractPagesFromPdf: vi.fn(),
@@ -101,6 +102,50 @@ it("requires consent and reviews an analyzed PDF through intake", async () => {
   expect(JSON.parse(fetchPacket.mock.calls[0][1].body).consentConfirmed).toBe(
     true,
   );
+});
+
+it("opens both medication citations and shows the confirmation question", async () => {
+  const brief = await createAnalyzeMedicalPacketUseCase({
+    extractionPort: null,
+  })({
+    pages: medicationPages("Rx: Combiflam", "Rx: Ibuprofen 200 mg"),
+    photos: [],
+    familyTextNote: "",
+    consentConfirmed: true,
+    visitPurpose: "Medication Review",
+  });
+  render(
+    <BriefReviewView
+      brief={brief}
+      onBriefChange={vi.fn()}
+      onBack={vi.fn()}
+      onReset={vi.fn()}
+    />,
+  );
+
+  expect(
+    screen.getByRole("heading", { name: "Possible duplicate · ibuprofen" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/Can my clinician or pharmacist confirm/),
+  ).toBeTruthy();
+  const sources = screen.getByRole("list", { name: "Medication citations" });
+  const sourcePanel = screen.getByRole("complementary", {
+    name: "Side-by-side source verification",
+  });
+
+  fireEvent.click(
+    within(sources).getByRole("button", {
+      name: "Combiflam · Prescription-1.pdf p.1",
+    }),
+  );
+  expect(within(sourcePanel).getByText("“Rx: Combiflam”")).toBeTruthy();
+  fireEvent.click(
+    within(sources).getByRole("button", {
+      name: "Ibuprofen · Prescription-2.pdf p.1",
+    }),
+  );
+  expect(within(sourcePanel).getByText("“Rx: Ibuprofen 200 mg”")).toBeTruthy();
 });
 
 it("returns focus to the chat launcher after Escape", () => {

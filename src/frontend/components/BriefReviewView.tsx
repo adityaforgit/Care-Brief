@@ -180,6 +180,7 @@ export default function BriefReviewView({
         <div className="flex flex-col gap-6 lg:col-span-7">
           <SafetyFlagsSection
             conflicts={brief.conflicts}
+            possibleDuplicates={brief.possibleDuplicates}
             missingFields={brief.missingFields}
             unreadableItems={brief.unreadableItems}
             onSelectSource={setActiveSource}

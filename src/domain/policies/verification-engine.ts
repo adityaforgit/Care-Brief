@@ -15,6 +15,7 @@ import type {
 } from "@/shared/schemas/carebrief.schema";
 import { detectPatientMismatch } from "@/domain/policies/patient-mismatch";
 import { createQuoteVerifier } from "@/domain/policies/quote-matcher";
+import { findPossibleDuplicateIngredients } from "@/domain/policies/medication-ingredients";
 import { MAX_A4_QUESTIONS } from "@/shared/limits";
 
 export { buildFallbackExtraction } from "@/domain/policies/fallback-extractor";
@@ -218,7 +219,10 @@ export function runDeterministicVerification(params: {
     .filter((item) => keepRef(item.fileId))
     .map((item) => {
       const reportsDose =
-        item.status === "verified" || item.status === "rule_based_candidate";
+        item.status === "verified" ||
+        (item.status === "rule_based_candidate" &&
+          item.dose !== "Information missing" &&
+          item.dose !== "See source");
       const source = verifiedSource(
         item,
         reportsDose ? [item.name, item.dose] : [item.name],
@@ -329,6 +333,7 @@ export function runDeterministicVerification(params: {
     excludedDocuments: excludedDocs,
     allergies,
     medications,
+    possibleDuplicates: findPossibleDuplicateIngredients(medications),
     conflicts,
     missingFields,
     unreadableItems,

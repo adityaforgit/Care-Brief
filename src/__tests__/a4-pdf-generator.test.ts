@@ -5,11 +5,15 @@ import {
   runDeterministicVerification,
 } from "@/domain/policies/verification-engine";
 import { DEMO_CASES } from "@/frontend/data/demo-cases";
+import { medicationPages } from "./fixtures/medication-pages";
 import { generateVisitBriefPdfBlob } from "@/frontend/services/a4-pdf-generator";
 
 function sampleBrief() {
   const input = {
-    pages: DEMO_CASES.A.samplePages,
+    pages: [
+      ...DEMO_CASES.A.samplePages,
+      ...medicationPages("Rx: Crocin Advance 500 mg", "Rx: Paracetamol 500 mg"),
+    ],
     photos: [],
     familyTextNote: DEMO_CASES.A.familyNote,
     visitPurpose: DEMO_CASES.A.visitFocus,
@@ -81,6 +85,10 @@ describe("A4 visit brief export", () => {
         const footer = items.find((item) => item.str.startsWith("Sources:"));
         expect(text).toContain("Caregiver Context".toUpperCase());
         expect(text).toContain("Rule-based candidate");
+        expect(text).toContain("POSSIBLE DUPLICATE: paracetamol");
+        expect(text).toContain("Can my clinician or pharmacist confirm");
+        expect(text).toContain("Crocin Advance · Prescription-1.pdf p.1");
+        expect(text).toContain("Paracetamol · Prescription-2.pdf p.1");
         expect(footer).toBeDefined();
         expect(footer?.transform[5]).toBeGreaterThan(15);
         if (crowded) {

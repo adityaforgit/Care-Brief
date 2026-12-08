@@ -5,6 +5,7 @@ import type {
   RuleBasedExtraction,
   VisitPurpose,
 } from "@/shared/schemas/carebrief.schema";
+import { resolveMedicationIngredients } from "@/domain/policies/medication-ingredients";
 
 const CLINICAL_KEYWORDS = [
   "patient",
@@ -218,18 +219,44 @@ function extractPageSignals(
     });
   }
 
-  const medMatches = lines.filter(
-    (line) =>
-      DOSE.test(line) && line !== unreadableLine && !UNREADABLE.test(line),
-  );
-  medMatches.slice(0, 4).forEach((line, idx) => {
+  let otherCandidates = 0;
+  for (const line of lines) {
+    if (line === unreadableLine || UNREADABLE.test(line)) continue;
+    const productText = line
+      .replace(/^(?:medications?|rx)\s*:\s*/i, "")
+      .replace(/\s+(?:(?:once|twice)\s+daily|od|bd)\b.*$/i, "")
+      .trim();
+    const doseMatch = productText.match(DOSE);
+    const nameOnly = productText.split(DOSE)[0].trim();
+    const known = resolveMedicationIngredients(nameOnly, doseMatch?.[0] ?? "");
+    const brandStrength = doseMatch?.[0].match(/^(\d+)\s*mg$/i)?.[1];
+    const doseIsPartOfName =
+      brandStrength &&
+      known?.product.endsWith(` ${brandStrength}`) &&
+      !resolveMedicationIngredients(nameOnly, "");
+    const label =
+      doseIsPartOfName && doseMatch?.index !== undefined
+        ? productText.slice(0, doseMatch.index + brandStrength.length)
+        : nameOnly;
+    const combination = /[+&/]|\band\b/i.test(productText)
+      ? resolveMedicationIngredients(productText, "")
+      : null;
+    const hasInlineIngredients =
+      combination &&
+      combination.ingredients.length > (known?.ingredients.length ?? 0);
+    if (!known && !hasInlineIngredients) {
+      if (!doseMatch || otherCandidates >= 4) continue;
+      otherCandidates += 1;
+    }
+
     acc.medications.push({
       name:
-        line
-          .split(DOSE)[0]
-          .replace(/^(?:medications?|rx)\s*:\s*/i, "")
-          .trim() || `Medication ${idx + 1}`,
-      dose: line.match(DOSE)?.[0] ?? "See record",
+        (hasInlineIngredients ? productText : label) ||
+        `Medication ${otherCandidates}`,
+      dose:
+        hasInlineIngredients || doseIsPartOfName
+          ? "See source"
+          : (doseMatch?.[0] ?? "Information missing"),
       frequency: /\b(?:twice|bd)\b/i.test(line)
         ? "Twice daily"
         : /\b(?:once|od)\b/i.test(line)
@@ -241,7 +268,7 @@ function extractPageSignals(
       pageNumber: page.pageNumber,
       quote: line,
     });
-  });
+  }
 
   if (!page.hasSelectableText) {
     acc.questions.push({

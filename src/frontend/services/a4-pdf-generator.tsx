@@ -205,11 +205,26 @@ export async function generateVisitBriefPdfBlob(
   const selectedQuestions = requestedQuestions.slice(0, MAX_A4_QUESTIONS);
 
   const alerts: Array<{
-    kind: "conflict" | "missing" | "unreadable";
+    kind: "conflict" | "missing" | "unreadable" | "duplicate";
     title: string;
     detail: string;
     citations: string[];
   }> = [];
+
+  const possibleDuplicates = brief.possibleDuplicates ?? [];
+  possibleDuplicates.forEach(({ ingredient, question, entries }) => {
+    alerts.push({
+      kind: "duplicate",
+      title: `POSSIBLE DUPLICATE: ${ingredient}`,
+      detail: question,
+      citations: entries
+        .slice(0, 2)
+        .map(
+          ({ name, source }) =>
+            `${truncate(name, 19)} · ${citation(source, 26)}`,
+        ),
+    });
+  });
 
   brief.conflicts.forEach((c) => {
     alerts.push({
@@ -427,6 +442,7 @@ export async function generateVisitBriefPdfBlob(
           </Text>
           <Text>
             {alerts.length > visibleAlerts.length ||
+            possibleDuplicates.some(({ entries }) => entries.length > 2) ||
             requestedQuestions.length > selectedQuestions.length ||
             brief.allergies.length > 4 ||
             brief.medications.length > visibleMeds.length

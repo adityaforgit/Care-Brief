@@ -283,6 +283,12 @@ export interface VerifiedConflict {
   sourceB: VerifiedSourceRef;
 }
 
+export interface PossibleDuplicateIngredient {
+  ingredient: string;
+  entries: Array<{ name: string; source: VerifiedSourceRef }>;
+  question: string;
+}
+
 export interface VerifiedMissingField {
   field: string;
   label: "Information missing";
@@ -334,6 +340,7 @@ export interface VerifiedBrief {
   }>;
   allergies: VerifiedAllergy[];
   medications: VerifiedMedication[];
+  possibleDuplicates?: PossibleDuplicateIngredient[];
   conflicts: VerifiedConflict[];
   missingFields: VerifiedMissingField[];
   unreadableItems: VerifiedUnreadableItem[];

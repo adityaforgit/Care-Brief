@@ -48,14 +48,17 @@ Gemini extracts structured details from text, images and audio. Zod validates th
 
 ![CareBrief processing flow from consent through source checks to clinical review and PDF export](docs/carebrief-architecture.png)
 
-| Check                         | Application behavior                                                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Patient identity              | Conflicting identifiers across clinical PDFs block combined brief generation.                                                                              |
-| Document relevance            | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason.                                                         |
-| Quote matching                | The engine checks for a contiguous quote on the cited page after normalizing formatting differences. Unmatched quotes carry **Source needs checking**.     |
-| Scanned pages                 | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence.                                                            |
-| Missing or unreadable details | Blank fields remain missing. An illegible dose remains unreadable.                                                                                         |
-| Gemini availability           | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. Medication matches appear as candidates to confirm with the clinician. |
+| Check                          | Application behavior                                                                                                                                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Patient identity               | Conflicting identifiers across clinical PDFs block combined brief generation.                                                                                                                                              |
+| Document relevance             | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason.                                                                                                                         |
+| Quote matching                 | The engine checks for a contiguous quote on the cited page after normalizing formatting differences. Unmatched quotes carry **Source needs checking**.                                                                     |
+| Possible duplicate ingredients | Both Gemini and fallback results check a curated set of products for ingredient overlaps. Review shows all distinct entries with citations, and the A4 brief includes the first two citations for each flagged ingredient. |
+| Scanned pages                  | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence.                                                                                                                            |
+| Missing or unreadable details  | Blank fields remain missing. An illegible dose remains unreadable.                                                                                                                                                         |
+| Gemini availability            | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. Medication matches appear as candidates to confirm with the clinician.                                                                 |
+
+The duplicate check uses exact Indian product variants, including Dolo-650, Crocin Advance, Calpol 500 and 650, Combiflam, and Combiflam Plus. Unknown products remain unmapped. Each flag asks a clinician or pharmacist to confirm which entries are current. [Micro Labs](https://www.microlabsltd.com/therapy/fever-pain-management) · [Crocin India](https://www.crocin.com/crocin-products-for-adult/crocin-advance-tablets/) · [GSK India](https://india-pharma.gsk.com/media/3g4mchgd/calpol-tablets-oral-suspension-and-paediatric-drops.pdf) · [Combiflam product information](https://www.sanofi.com/assets/countries/india/docs/consumer-healthcare/for-healthcare-professionals/products-information/Combiflam-Tablets-API-Nov-2024.pdf) · [Combiflam Plus product information](https://www.sanofi.com/assets/countries/india/docs/consumer-healthcare/for-healthcare-professionals/products-information/combiflam-plus-api-oct-2021.pdf)
 
 ## Technology and repository guide
 
