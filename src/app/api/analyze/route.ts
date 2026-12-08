@@ -1,37 +1,36 @@
-import { NextResponse } from "next/server";
 import { AnalyzeRequestSchema } from "@/shared/schemas/carebrief.schema";
-import { analyzeMedicalPacket } from "@/backend/services/gemini-analyzer";
+import { MAX_ANALYSIS_REQUEST_BYTES } from "@/shared/limits";
+import { analyzeMedicalPacket } from "@/infrastructure/composition/container";
+import { apiJson, createRequestLimit, rateLimitedResponse, readJsonBody } from "@/app/api/request";
+
+const getRetryAfter = createRequestLimit(30);
 
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 },
-    );
-  }
+  const body = await readJsonBody(req, MAX_ANALYSIS_REQUEST_BYTES);
+  if ("error" in body) return apiJson({ error: body.error }, body.status);
 
-  const parsedRequest = AnalyzeRequestSchema.safeParse(body);
+  const parsedRequest = AnalyzeRequestSchema.safeParse(body.data);
   if (!parsedRequest.success) {
-    return NextResponse.json(
+    return apiJson(
       {
         error: "Invalid analysis payload.",
         details: parsedRequest.error.flatten(),
       },
-      { status: 400 },
+      400,
     );
   }
 
   const input = parsedRequest.data;
   if (!input.consentConfirmed) {
-    return NextResponse.json(
+    return apiJson(
       { error: "Permission consent is required before analyzing medical records." },
-      { status: 400 },
+      400,
     );
   }
 
+  const retryAfter = getRetryAfter();
+  if (retryAfter) return rateLimitedResponse(retryAfter);
+
   const brief = await analyzeMedicalPacket(input);
-  return NextResponse.json({ brief });
+  return apiJson({ brief });
 }

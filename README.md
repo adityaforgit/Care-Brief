@@ -4,7 +4,7 @@
 
 CareBrief helps patients and caregivers prepare for a clinical visit. It reads medical records and family notes, flags details that need clarification, and turns them into questions for the clinician. Each document finding includes a source reference you can inspect before exporting a one-page A4 brief.
 
-**[Try the two demo cases](https://care-brief-seven.vercel.app/demo)** · [Open the app](https://care-brief-seven.vercel.app/) · [Run locally](#run-locally) · [Explore the verification engine](src/backend/verification/engine.ts)
+**[Try the two demo cases](https://care-brief-seven.vercel.app/demo)** · [Open the app](https://care-brief-seven.vercel.app/) · [Run locally](#run-locally) · [Explore the verification engine](src/domain/policies/verification-engine.ts)
 
 Built by **Aditya Thakur** for **PromptWars × Hoollow 1.0** on Hack2Skill · Societal Benefit track
 
@@ -42,7 +42,7 @@ Gemini extracts structured details from text, images and audio. Zod validates th
 | --- | --- |
 | Patient identity | Conflicting identifiers across clinical PDFs block combined brief generation. |
 | Document relevance | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason. |
-| Quote matching | The engine compares normalized text and token overlap on the cited page. Unmatched quotes carry **Source needs checking**. |
+| Quote matching | The engine checks for a contiguous quote on the cited page after normalizing formatting differences. Unmatched quotes carry **Source needs checking**. |
 | Scanned pages | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence. |
 | Missing or unreadable details | Blank fields remain missing. An illegible dose remains unreadable. |
 | Gemini availability | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. The API reports which mode produced the result. |
@@ -52,10 +52,10 @@ Gemini extracts structured details from text, images and audio. Zod validates th
 | Component | Technology | Implementation |
 | --- | --- | --- |
 | Intake and review | Next.js App Router, React, TypeScript, Tailwind CSS, Lucide | [Frontend components](src/frontend/components/) |
-| Analysis and chat | Google Gen AI SDK, Gemini 3.5 Flash-Lite | [Server services](src/backend/services/) |
-| Validation and comparison | Zod and deterministic TypeScript rules | [Schemas](src/shared/schemas/carebrief.schema.ts) · [Verification engine](src/backend/verification/engine.ts) |
+| Analysis and chat | Google Gen AI SDK, Gemini 3.5 Flash-Lite | [Application use-cases](src/application/) · [Gemini adapters](src/infrastructure/gemini/) |
+| Validation and comparison | Zod, magic-byte sniffing, and deterministic TypeScript rules | [Schemas](src/shared/schemas/carebrief.schema.ts) · [File validation](src/shared/security/file-validation.ts) · [Verification engine](src/domain/policies/verification-engine.ts) |
 | Document processing and export | PDF.js and React PDF Renderer | [PDF extraction](src/frontend/services/pdf-extractor.ts) · [A4 generation](src/frontend/services/a4-pdf-generator.tsx) |
-| Quality checks | Vitest, TypeScript and ESLint | [Test suites](src/__tests__/) |
+| Quality and security | Vitest, TypeScript, ESLint, CI, and security headers | [Test suites](src/__tests__/) · [Security policy](SECURITY.md) |
 
 ### API routes
 
@@ -85,13 +85,10 @@ For Vercel, set the same variable in the project's environment settings and rede
 
 ## Testing and accessibility
 
-The verification suite covers the demo rules, quote matching, unrelated documents and patient identity conflicts. The assistant suite covers brief-based answers, questions about analysis mode and handling of diagnostic requests.
+Vitest covers source and patient checks, both API routes, request and attachment limits, Gemini audio handling, fallback behavior, and the exported PDF’s page size and content.
 
 ```bash
-npm test
-npx tsc --noEmit
-npm run lint
-npm run build
+npm run verify   # lint, strict typecheck, vitest suite, and production build
 ```
 
 The intake supports written notes as an alternative to audio. The intro respects reduced-motion preferences. Findings include text labels that explain the issue alongside its visual styling.

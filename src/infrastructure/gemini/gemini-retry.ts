@@ -65,14 +65,5 @@ export function formatGeminiFallbackReason(err: unknown): string {
     return "Gemini quota or rate limit reached (429). Showing deterministic fallback results.";
   }
 
-  try {
-    const parsed = JSON.parse(raw) as { error?: { message?: string } };
-    if (parsed.error?.message) {
-      return `Gemini unavailable: ${parsed.error.message}`;
-    }
-  } catch {
-    // Raw message is already plain text
-  }
-
-  return `Gemini unavailable: ${raw}`;
+  return "Gemini is unavailable. Showing rule-based results.";
 }

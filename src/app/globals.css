@@ -17,3 +17,9 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Ensure keyboard focus is always clearly visible across interactive controls */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #0D4F66;
+  outline-offset: 2px;
+}

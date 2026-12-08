@@ -3,7 +3,7 @@ import {
   callGeminiWithRetry,
   formatGeminiFallbackReason,
   isTransientGeminiError,
-} from "@/backend/services/gemini-retry";
+} from "@/infrastructure/gemini/gemini-retry";
 
 describe("Gemini transient retry & fallback formatting", () => {
   it("detects 503 UNAVAILABLE and 429 rate-limit errors as transient", () => {

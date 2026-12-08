@@ -1,7 +1,10 @@
 import type { ExtractedPage, PdfCategory } from "@/shared/schemas/carebrief.schema";
+import { MAX_ANALYSIS_PAGES, MAX_PDF_FILE_BYTES } from "@/shared/limits";
+import { hasPdfMagicBytes } from "@/shared/security/file-validation";
 
 const MIN_SELECTABLE_TEXT_CHARS = 25;
 const MAX_SCANNED_IMAGE_PAGES_PER_FILE = 4;
+const MAX_SCAN_DIMENSION = 1600;
 
 export interface PdfUploadInput {
   id: string;
@@ -34,23 +37,39 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
  */
 export async function extractPagesFromPdf(
   doc: PdfUploadInput,
+  remainingPages = MAX_ANALYSIS_PAGES,
+  signal?: AbortSignal,
 ): Promise<ExtractedPage[]> {
   if (!doc.file) {
     throw new Error(`Missing File object for ${doc.name}.`);
+  }
+  if (doc.file.size > MAX_PDF_FILE_BYTES) {
+    throw new Error(`${doc.name} exceeds the 25 MB limit per PDF.`);
+  }
+
+  signal?.throwIfAborted();
+  const buffer = await doc.file.arrayBuffer();
+  if (!hasPdfMagicBytes(buffer)) {
+    throw new Error(
+      `${doc.name} does not have a valid PDF signature (%PDF-). Please upload a valid PDF file.`,
+    );
   }
 
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-  const buffer = await doc.file.arrayBuffer();
   const loadingTask = pdfjs.getDocument({ data: buffer });
-  const pdfDoc = await loadingTask.promise;
-
   const pages: ExtractedPage[] = [];
   let scannedRenderCount = 0;
 
   try {
+    const pdfDoc = await loadingTask.promise;
+    if (pdfDoc.numPages > remainingPages) {
+      throw new Error(`This batch exceeds ${MAX_ANALYSIS_PAGES} PDF pages. Split it into smaller batches.`);
+    }
+
     for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
+      signal?.throwIfAborted();
       const page = await pdfDoc.getPage(pageNumber);
       const textContent = await page.getTextContent();
 
@@ -72,12 +91,19 @@ export async function extractPagesFromPdf(
       let imageDataUrl: string | undefined;
       if (!hasSelectableText && scannedRenderCount < MAX_SCANNED_IMAGE_PAGES_PER_FILE) {
         scannedRenderCount += 1;
-        const viewport = page.getViewport({ scale: 1.35 });
+        const original = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.35, MAX_SCAN_DIMENSION / Math.max(original.width, original.height));
+        const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvas, viewport }).promise;
-        imageDataUrl = canvas.toDataURL("image/jpeg", 0.8);
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        try {
+          await page.render({ canvas, viewport }).promise;
+          imageDataUrl = canvas.toDataURL("image/jpeg", 0.8);
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
       }
 
       pages.push({
@@ -89,6 +115,7 @@ export async function extractPagesFromPdf(
         hasSelectableText,
         imageDataUrl,
       });
+      page.cleanup();
     }
   } finally {
     await loadingTask.destroy();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Loader2,
   MessageCircle,
@@ -61,11 +61,15 @@ export default function CareBriefChatbot({
 
   const listEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const dialogId = useId();
 
-  const activeContext: ChatBriefContext | null =
-    brief && brief.status === "ok"
-      ? buildChatBriefContext(brief)
-      : demoBriefContext;
+  const activeContext = useMemo<ChatBriefContext | null>(
+    () => brief?.status === "ok" ? buildChatBriefContext(brief) : demoBriefContext,
+    [brief, demoBriefContext],
+  );
 
   const starterPrompts = activeContext ? REVIEW_PROMPTS : INTAKE_PROMPTS;
 
@@ -82,19 +86,28 @@ export default function CareBriefChatbot({
 
   useEffect(() => {
     if (isOpen) {
-      listEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      listEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "instant" : "smooth" });
     }
   }, [messages, isSending, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
-      window.setTimeout(() => inputRef.current?.focus(), 60);
+      wasOpenRef.current = true;
+      inputRef.current?.focus();
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      launcherRef.current?.focus();
     }
   }, [isOpen]);
 
+  useEffect(() => () => requestRef.current?.abort(), []);
+
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isSending) return;
+    if (!trimmed || requestRef.current) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     setErrorMsg(null);
     const userMsg: UiChatMessage = {
@@ -112,6 +125,7 @@ export default function CareBriefChatbot({
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           visitPurpose,
           briefContext: activeContext,
@@ -131,6 +145,7 @@ export default function CareBriefChatbot({
         throw new Error(data.error || "Unable to get a response right now.");
       }
 
+      controller.signal.throwIfAborted();
       setMessages((prev) => [
         ...prev,
         {
@@ -142,11 +157,15 @@ export default function CareBriefChatbot({
         },
       ]);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to reach CareBrief Assistant.",
       );
     } finally {
-      setIsSending(false);
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setIsSending(false);
+      }
     }
   };
 
@@ -164,6 +183,7 @@ export default function CareBriefChatbot({
     <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
       {isOpen && (
         <section
+          id={dialogId}
           role="dialog"
           aria-label="CareBrief Assistant"
           className="flex max-h-[78vh] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-xl sm:w-[390px]"
@@ -172,7 +192,7 @@ export default function CareBriefChatbot({
           <div
             className="flex items-center justify-between gap-3 px-4 py-3 text-white"
             style={{
-              background: "linear-gradient(135deg, #0D4F66 0%, #0891B2 100%)",
+              background: "linear-gradient(135deg, #0D4F66 0%, #0E7490 100%)",
             }}
           >
             <div className="flex items-center gap-2.5">
@@ -196,8 +216,13 @@ export default function CareBriefChatbot({
                 <button
                   type="button"
                   onClick={() => {
+                    requestRef.current?.abort();
+                    requestRef.current = null;
+                    setIsSending(false);
                     setMessages([]);
+                    setAddedSuggestions(new Set());
                     setErrorMsg(null);
+                    inputRef.current?.focus();
                   }}
                   aria-label="Clear chat history"
                   className="rounded-lg p-1.5 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
@@ -223,17 +248,23 @@ export default function CareBriefChatbot({
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto bg-[#F4F6F8] p-4">
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Conversation history"
+            className="flex-1 overflow-y-auto bg-[#F4F6F8] p-4"
+          >
             {messages.length === 0 ? (
               <div className="flex flex-col gap-3">
-                <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 text-xs leading-relaxed text-[#475569]">
+                <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 text-xs leading-relaxed text-[#334155]">
                   {activeContext
                     ? `Ask me anything about your ${activeContext.visitPurpose} brief—conflicts, medications, missing info, or what to ask your doctor first.`
                     : "Ask how to upload medical PDFs, choose a Visit Focus mode, or prepare questions for your appointment."}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
                     Suggested Prompts
                   </p>
                   {starterPrompts.map((prompt) => (
@@ -324,38 +355,47 @@ export default function CareBriefChatbot({
               e.preventDefault();
               void sendMessage(inputValue);
             }}
-            className="flex items-center gap-2 border-t border-[#E2E8F0] bg-white p-3"
+            className="border-t border-[#E2E8F0] bg-white p-3"
           >
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Ask about your records or visit..."
-              aria-label="Message CareBrief Assistant"
-              className="flex-1 rounded-full border border-[#CBD5E1] bg-[#F4F6F8] px-3.5 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0891B2] focus:bg-white focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!inputValue.trim() || isSending}
-              aria-label="Send message"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0D4F66] text-white transition-colors hover:bg-[#0891B2] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <p id={`${dialogId}-privacy`} className="mb-2 text-[11px] text-[#475569]">
+              Messages and relevant brief details may be sent to Google Gemini.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder="Ask about your records or visit..."
+                aria-label="Message CareBrief Assistant"
+                aria-describedby={`${dialogId}-privacy`}
+                maxLength={3000}
+                className="min-w-0 flex-1 rounded-full border border-[#CBD5E1] bg-[#F4F6F8] px-3.5 py-2 text-xs text-[#0F172A] placeholder:text-[#475569] focus:border-[#0E7490] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!inputValue.trim() || isSending}
+                aria-label="Send message"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0D4F66] text-white transition-colors hover:bg-[#0891B2] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </form>
         </section>
       )}
 
       {/* Floating Launcher Pill */}
       <button
+        ref={launcherRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        aria-label={isOpen ? "Hide CareBrief Assistant" : "Open CareBrief Assistant"}
+        aria-controls={isOpen ? dialogId : undefined}
+        aria-haspopup="dialog"
         className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D4F66]"
         style={{
-          background: "linear-gradient(135deg, #0D4F66 0%, #0891B2 100%)",
+          background: "linear-gradient(135deg, #0D4F66 0%, #0E7490 100%)",
         }}
       >
         {isOpen ? (

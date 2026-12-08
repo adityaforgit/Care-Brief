@@ -1,4 +1,9 @@
 import { z } from "zod";
+import { MAX_ANALYSIS_PAGES, MAX_ANALYSIS_PHOTOS } from "@/shared/limits";
+import {
+  isSafeAudioDataUrl,
+  isSafeImageDataUrl,
+} from "@/shared/security/file-validation";
 
 export const VISIT_PURPOSES = [
   "General Consultation",
@@ -31,23 +36,34 @@ export const PHOTO_CATEGORIES = [
 export const PhotoCategorySchema = z.enum(PHOTO_CATEGORIES);
 export type PhotoCategory = z.infer<typeof PhotoCategorySchema>;
 
+const RecordSourceIdSchema = z.string().min(1).refine(
+  (id) => id !== "family" && id !== "caregiver",
+  "Choose a source ID that is distinct from caregiver notes.",
+);
+
 export const ExtractedPageSchema = z.object({
-  fileId: z.string().min(1),
+  fileId: RecordSourceIdSchema,
   fileName: z.string().min(1),
   category: PdfCategorySchema,
   pageNumber: z.number().int().min(1),
   text: z.string(),
   hasSelectableText: z.boolean(),
-  imageDataUrl: z.string().optional(),
+  imageDataUrl: z
+    .string()
+    .refine(isSafeImageDataUrl, "Invalid scanned page image data URL.")
+    .optional(),
 });
 
 export type ExtractedPage = z.infer<typeof ExtractedPageSchema>;
 
 export const PhotoPayloadSchema = z.object({
-  id: z.string().min(1),
+  id: RecordSourceIdSchema,
   name: z.string().min(1),
   category: PhotoCategorySchema,
-  dataUrl: z.string().min(1),
+  dataUrl: z
+    .string()
+    .min(1)
+    .refine(isSafeImageDataUrl, "Unsupported or oversized image payload."),
 });
 
 export type PhotoPayload = z.infer<typeof PhotoPayloadSchema>;
@@ -55,10 +71,37 @@ export type PhotoPayload = z.infer<typeof PhotoPayloadSchema>;
 export const AnalyzeRequestSchema = z.object({
   visitPurpose: VisitPurposeSchema,
   consentConfirmed: z.boolean(),
-  pages: z.array(ExtractedPageSchema).min(1),
-  photos: z.array(PhotoPayloadSchema).default([]),
+  pages: z.array(ExtractedPageSchema).min(1).max(MAX_ANALYSIS_PAGES),
+  photos: z.array(PhotoPayloadSchema).max(MAX_ANALYSIS_PHOTOS).default([]),
   familyTextNote: z.string().max(4000).default(""),
-  voiceAudioDataUrl: z.string().optional(),
+  voiceAudioDataUrl: z
+    .string()
+    .refine(isSafeAudioDataUrl, "Unsupported or oversized audio payload.")
+    .optional(),
+}).superRefine(({ pages, photos }, ctx) => {
+  const pdfs = new Map<string, { fileName: string; category: PdfCategory; pageNumbers: Set<number> }>();
+  pages.forEach((page, index) => {
+    const pdf = pdfs.get(page.fileId);
+    if (!pdf) {
+      pdfs.set(page.fileId, { fileName: page.fileName, category: page.category, pageNumbers: new Set([page.pageNumber]) });
+      return;
+    }
+    if (pdf.fileName !== page.fileName || pdf.category !== page.category) {
+      ctx.addIssue({ code: "custom", path: ["pages", index, "fileId"], message: "A PDF source ID must refer to one file name and category." });
+    }
+    if (pdf.pageNumbers.has(page.pageNumber)) {
+      ctx.addIssue({ code: "custom", path: ["pages", index, "pageNumber"], message: "Each cited page number must be unique within a PDF." });
+    }
+    pdf.pageNumbers.add(page.pageNumber);
+  });
+
+  const photoIds = new Set<string>();
+  photos.forEach((photo, index) => {
+    if (pdfs.has(photo.id) || photoIds.has(photo.id)) {
+      ctx.addIssue({ code: "custom", path: ["photos", index, "id"], message: "Each photo must have its own source ID." });
+    }
+    photoIds.add(photo.id);
+  });
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
@@ -231,6 +274,7 @@ export interface VerifiedQuestion {
 export interface VerifiedBrief {
   analysisMode: "gemini" | "fallback";
   fallbackReason?: string;
+  reviewNotices?: string[];
   visitPurpose: VisitPurpose;
   generatedAt: string;
   status: "ok" | "all_non_medical" | "patient_id_mismatch";
@@ -333,7 +377,8 @@ export const ChatBriefContextSchema = z.object({
 export type ChatBriefContext = z.infer<typeof ChatBriefContextSchema>;
 
 export const ChatRequestSchema = z.object({
-  messages: z.array(ChatMessageSchema).min(1).max(20),
+  messages: z.array(ChatMessageSchema).min(1).max(20)
+    .refine((messages) => messages.at(-1)?.role === "user", "End the conversation with a user message."),
   visitPurpose: VisitPurposeSchema,
   briefContext: ChatBriefContextSchema.nullable().optional(),
 });
@@ -360,7 +405,7 @@ export function buildChatBriefContext(
       label: a.displayLabel,
       citation: `${a.source.fileName} p.${a.source.pageNumber}`,
     })),
-    medications: brief.medications.map((m) => ({
+    medications: brief.medications.filter((m) => m.source.verificationStatus === "verified").map((m) => ({
       name: m.name,
       dose: m.dose,
       frequency: m.frequency,

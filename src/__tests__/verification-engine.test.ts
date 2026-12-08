@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { buildChatBriefContext } from "@/shared/schemas/carebrief.schema";
 import type { ExtractedPage, RawGeminiExtraction } from "@/shared/schemas/carebrief.schema";
 import {
   buildFallbackExtraction,
   runDeterministicVerification,
   verifyQuoteAgainstPages,
-} from "@/backend/verification/engine";
+} from "@/domain/policies/verification-engine";
 
 const CASE_A_PAGES: ExtractedPage[] = [
   {
@@ -87,11 +88,70 @@ describe("CareBrief deterministic verification engine", () => {
     });
 
     expect(brief.status).toBe("ok");
-    expect(brief.missingFields.some((m) => m.label === "Information missing")).toBe(true);
+    expect(brief.missingFields.map((m) => [m.field, m.label, m.source.quote])).toEqual([
+      ["Drug Allergies", "Information missing", "Allergies: [Blank]"],
+      ["Current Medications", "Information missing", "Current Medications: [Blank]"],
+    ]);
     expect(brief.unreadableItems.some((u) => u.label === "Unreadable")).toBe(true);
     expect(
       brief.allergies.some((a) => a.displayLabel === "Information missing"),
     ).toBe(true);
+  });
+
+  it("preserves fractional doses and keeps an unlabeled frequency missing", () => {
+    const pages = [{
+      ...CASE_A_PAGES[0],
+      text: "Patient: Example Patient\nMRN: DEMO-104\nRx: Example Drug 2.5 mg\nRx: Penicillin 250 mg once daily",
+    }];
+    const extraction = buildFallbackExtraction({ pages, photos: [], familyTextNote: "", visitPurpose: "Medication Review" });
+
+    expect(extraction.documents[0].patientName).toBe("Example Patient");
+    expect(extraction.allergies).toEqual([]);
+    expect(extraction.medications[0]).toMatchObject({ name: "Example Drug", dose: "2.5 mg", frequency: "Information missing" });
+  });
+
+  it("blocks same-surname patients with different given names when IDs are unavailable", () => {
+    const pages = CASE_A_PAGES.map((page, index) => ({
+      ...page,
+      text: page.text.replace("Rajesh Sharma", index ? "Rahul Sharma" : "Rajesh Sharma").replace(/MRN:.*\n/, ""),
+    }));
+    const input = { pages, photos: [], familyTextNote: "", visitPurpose: "General Consultation" as const };
+    const brief = runDeterministicVerification({ ...input, extraction: buildFallbackExtraction(input), analysisMode: "fallback" });
+
+    expect(brief.status).toBe("patient_id_mismatch");
+  });
+
+  it("preserves a photo as the source for a fallback photo question", () => {
+    const photo = { id: "photo-note", name: "record.png", category: "Report Photo" as const, dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
+    const input = { pages: CASE_A_PAGES, photos: [photo], familyTextNote: "", visitPurpose: "General Consultation" as const };
+    const brief = runDeterministicVerification({ ...input, extraction: buildFallbackExtraction(input), analysisMode: "fallback" });
+
+    expect(brief.sourcePages.find((page) => page.fileId === photo.id)?.imageDataUrl).toBe(photo.dataUrl);
+    expect(brief.questions.find((q) => q.id === "photos-review")?.source).toMatchObject({
+      fileId: photo.id,
+      fileName: photo.name,
+      verificationStatus: "image_derived",
+    });
+  });
+
+  it("keeps a recombined medication quotation and a scan without a preview unverified", () => {
+    const page = { ...CASE_A_PAGES[0], text: "Example Drug 5 mg once daily\nOther Drug 10 mg once daily" };
+
+    expect(verifyQuoteAgainstPages("Example Drug 10 mg once daily", page.fileId, 1, [page])).toBe("source_needs_checking");
+    expect(verifyQuoteAgainstPages("Example Drug 5 mg", page.fileId, 1, [{ ...page, text: "", hasSelectableText: false }])).toBe("source_needs_checking");
+    expect(verifyQuoteAgainstPages("penicillin allergy", page.fileId, 1, [{ ...page, text: "No evidence of penicillin allergy" }])).toBe("source_needs_checking");
+  });
+
+  it("withholds a dose missing from the cited quote even when the quote matches the page", () => {
+    const input = { pages: CASE_A_PAGES, photos: [], familyTextNote: "", visitPurpose: "Medication Review" as const };
+    const extraction = buildFallbackExtraction(input);
+    extraction.medications.push({ ...extraction.medications[0], dose: "40 mg" });
+
+    const brief = runDeterministicVerification({ ...input, extraction, analysisMode: "gemini" });
+
+    expect(brief.medications[0]).toMatchObject({ dose: "20 mg", source: { verificationStatus: "verified" } });
+    expect(brief.medications[1]).toMatchObject({ dose: "Check source", source: { verificationStatus: "source_needs_checking" } });
+    expect(buildChatBriefContext(brief).medications.map((medication) => medication.dose)).toEqual(["20 mg"]);
   });
 
   it("flags hallucinated or unmatched quotes as source_needs_checking", () => {

@@ -313,7 +313,7 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
                   <div
                     className="flex h-11 w-11 items-center justify-center rounded-full text-white shadow-md ring-2 ring-white/80"
                     style={{
-                      background: "linear-gradient(135deg, #0D4F66 0%, #0891B2 100%)",
+                      background: "linear-gradient(135deg, #0D4F66 0%, #0E7490 100%)",
                     }}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />
