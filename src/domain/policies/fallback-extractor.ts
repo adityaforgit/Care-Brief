@@ -66,6 +66,10 @@ const MEDICATION_FIELD =
 const EXPLICIT_NO_ALLERGIES = /\b(?:no known(?: drug)? allergies|nka|nkda)\b/i;
 const UNREADABLE = /\b(?:smudged|illegible|unreadable)\b/i;
 const DOSE = /\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu)\b/i;
+const MEDICATION_PREFIX =
+  /^(?:(?:medications?|rx)\s*:\s*|(?:\d+[.)]|\(\d+\))\s+|(?:tab(?:let)?s?|cap(?:sule)?s?)(?:\.\s*|\s+))+/i;
+const DOSING_SUFFIX =
+  /(?<=[\s,;])(?:\d+(?:\.\d+)?(?:\s*[-‐‑–]\s*\d+(?:\.\d+)?){2,3}|(?:once|twice)\s+daily|tds|bd|od|sos|hs|(?:before|after)\s+food)\b/i;
 
 function findBlankField(lines: string[], field: RegExp): string | undefined {
   return lines.find((line) => {
@@ -222,10 +226,13 @@ function extractPageSignals(
   let otherCandidates = 0;
   for (const line of lines) {
     if (line === unreadableLine || UNREADABLE.test(line)) continue;
-    const productText = line
-      .replace(/^(?:medications?|rx)\s*:\s*/i, "")
-      .replace(/\s+(?:(?:once|twice)\s+daily|od|bd)\b.*$/i, "")
-      .trim();
+    const recordText = line.replace(MEDICATION_PREFIX, "");
+    const dosing = DOSING_SUFFIX.exec(recordText);
+    const productText = recordText
+      .slice(0, dosing?.index)
+      .trim()
+      .replace(/[,;]$/, "")
+      .trimEnd();
     const doseMatch = productText.match(DOSE);
     const nameOnly = productText.split(DOSE)[0].trim();
     const known = resolveMedicationIngredients(nameOnly, doseMatch?.[0] ?? "");
@@ -257,11 +264,9 @@ function extractPageSignals(
         hasInlineIngredients || doseIsPartOfName
           ? "See source"
           : (doseMatch?.[0] ?? "Information missing"),
-      frequency: /\b(?:twice|bd)\b/i.test(line)
-        ? "Twice daily"
-        : /\b(?:once|od)\b/i.test(line)
-          ? "Once daily"
-          : "Information missing",
+      frequency: dosing
+        ? recordText.slice(dosing.index)
+        : "Information missing",
       status: "rule_based_candidate",
       fileId,
       fileName: page.fileName,
