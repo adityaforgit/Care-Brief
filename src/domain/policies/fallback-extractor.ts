@@ -2,6 +2,7 @@ import type {
   ExtractedPage,
   PhotoPayload,
   RawGeminiExtraction,
+  RuleBasedExtraction,
   VisitPurpose,
 } from "@/shared/schemas/carebrief.schema";
 
@@ -59,7 +60,8 @@ const DEFAULT_FOCUS_QUESTIONS: Record<VisitPurpose, string> = {
 
 const EMPTY_FIELD = /^(?:\[\s*blank\s*\]|_+)?$/i;
 const ALLERGY_FIELD = /^(?:(?:known|drug)\s+)*allerg(?:y|ies)\s*:\s*(.*)$/i;
-const MEDICATION_FIELD = /^(?:(?:current|home|active|regular)\s+)?medications?(?:\s+list)?\s*:\s*(.*)$/i;
+const MEDICATION_FIELD =
+  /^(?:(?:current|home|active|regular)\s+)?medications?(?:\s+list)?\s*:\s*(.*)$/i;
 const EXPLICIT_NO_ALLERGIES = /\b(?:no known(?: drug)? allergies|nka|nkda)\b/i;
 const UNREADABLE = /\b(?:smudged|illegible|unreadable)\b/i;
 const DOSE = /\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu)\b/i;
@@ -76,8 +78,12 @@ function extractPageSignals(
   fileId: string,
   visitPurpose: VisitPurpose,
   acc: Pick<
-    RawGeminiExtraction,
-    "allergies" | "medications" | "missingFields" | "unreadableItems" | "questions"
+    RuleBasedExtraction,
+    | "allergies"
+    | "medications"
+    | "missingFields"
+    | "unreadableItems"
+    | "questions"
   >,
 ): void {
   const lines = page.text
@@ -85,12 +91,21 @@ function extractPageSignals(
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const source = { fileId, fileName: page.fileName, pageNumber: page.pageNumber };
-  const negativeAllergy = lines.find((line) => EXPLICIT_NO_ALLERGIES.test(line));
+  const source = {
+    fileId,
+    fileName: page.fileName,
+    pageNumber: page.pageNumber,
+  };
+  const negativeAllergy = lines.find((line) =>
+    EXPLICIT_NO_ALLERGIES.test(line),
+  );
   const documentedAllergy = lines.find((line) => {
     const value = line.match(ALLERGY_FIELD)?.[1];
-    return value && !/^(?:no\b|none\b|denies\b|unknown\b|not\b|unreadable\b)/i.test(value)
-      && /\b(?:penicillin|sulfa|urticaria|anaphylaxis|severe)\b/i.test(value);
+    return (
+      value &&
+      !/^(?:no\b|none\b|denies\b|unknown\b|not\b|unreadable\b)/i.test(value) &&
+      /\b(?:penicillin|sulfa|urticaria|anaphylaxis|severe)\b/i.test(value)
+    );
   });
 
   if (negativeAllergy) {
@@ -166,7 +181,8 @@ function extractPageSignals(
     acc.questions.push({
       ...source,
       id: `missing-medication-${fileId}-${page.pageNumber}`,
-      question: "Can we review the current medications and doses to complete the blank medication field?",
+      question:
+        "Can we review the current medications and doses to complete the blank medication field?",
       focusRelevance: visitPurpose,
       priority: 1,
       reason: "The current medications field was left blank.",
@@ -174,7 +190,10 @@ function extractPageSignals(
     });
   }
 
-  const unreadableLine = lines.find((line) => UNREADABLE.test(line) || /\b(?:dose|strength)\b.*\bunclear\b/i.test(line));
+  const unreadableLine = lines.find(
+    (line) =>
+      UNREADABLE.test(line) || /\b(?:dose|strength)\b.*\bunclear\b/i.test(line),
+  );
   if (unreadableLine) {
     const quote = unreadableLine;
     acc.unreadableItems.push({
@@ -199,19 +218,24 @@ function extractPageSignals(
     });
   }
 
-  const medMatches = lines.filter((line) =>
-    DOSE.test(line) && line !== unreadableLine && !UNREADABLE.test(line),
+  const medMatches = lines.filter(
+    (line) =>
+      DOSE.test(line) && line !== unreadableLine && !UNREADABLE.test(line),
   );
   medMatches.slice(0, 4).forEach((line, idx) => {
     acc.medications.push({
-      name: line.split(DOSE)[0].replace(/^(?:medications?|rx)\s*:\s*/i, "").trim() || `Medication ${idx + 1}`,
+      name:
+        line
+          .split(DOSE)[0]
+          .replace(/^(?:medications?|rx)\s*:\s*/i, "")
+          .trim() || `Medication ${idx + 1}`,
       dose: line.match(DOSE)?.[0] ?? "See record",
       frequency: /\b(?:twice|bd)\b/i.test(line)
         ? "Twice daily"
         : /\b(?:once|od)\b/i.test(line)
           ? "Once daily"
           : "Information missing",
-      status: "verified",
+      status: "rule_based_candidate",
       fileId,
       fileName: page.fileName,
       pageNumber: page.pageNumber,
@@ -242,7 +266,7 @@ export function buildFallbackExtraction(params: {
   photos: PhotoPayload[];
   familyTextNote: string;
   visitPurpose: VisitPurpose;
-}): RawGeminiExtraction {
+}): RuleBasedExtraction {
   const { pages, photos, familyTextNote, visitPurpose } = params;
 
   const docsMap = new Map<string, ExtractedPage[]>();
@@ -255,7 +279,7 @@ export function buildFallbackExtraction(params: {
   const documents: RawGeminiExtraction["documents"] = [];
   const acc = {
     allergies: [] as RawGeminiExtraction["allergies"],
-    medications: [] as RawGeminiExtraction["medications"],
+    medications: [] as RuleBasedExtraction["medications"],
     missingFields: [] as RawGeminiExtraction["missingFields"],
     unreadableItems: [] as RawGeminiExtraction["unreadableItems"],
     questions: [] as RawGeminiExtraction["questions"],
@@ -368,7 +392,9 @@ export function buildFallbackExtraction(params: {
   }
 
   if (acc.questions.length === 0) {
-    const firstClinical = documents.find((d) => d.classification === "clinical");
+    const firstClinical = documents.find(
+      (d) => d.classification === "clinical",
+    );
     if (firstClinical) {
       const firstPage = pages.find((p) => p.fileId === firstClinical.fileId);
       const firstLine =

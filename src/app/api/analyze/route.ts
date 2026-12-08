@@ -1,7 +1,12 @@
 import { AnalyzeRequestSchema } from "@/shared/schemas/carebrief.schema";
 import { MAX_ANALYSIS_REQUEST_BYTES } from "@/shared/limits";
 import { analyzeMedicalPacket } from "@/infrastructure/composition/container";
-import { apiJson, createRequestLimit, rateLimitedResponse, readJsonBody } from "@/app/api/request";
+import {
+  apiJson,
+  createRequestLimit,
+  rateLimitedResponse,
+  readJsonBody,
+} from "@/app/api/request";
 
 const getRetryAfter = createRequestLimit(30);
 
@@ -23,12 +28,15 @@ export async function POST(req: Request) {
   const input = parsedRequest.data;
   if (!input.consentConfirmed) {
     return apiJson(
-      { error: "Permission consent is required before analyzing medical records." },
+      {
+        error:
+          "Permission consent is required before analyzing medical records.",
+      },
       400,
     );
   }
 
-  const retryAfter = getRetryAfter();
+  const retryAfter = getRetryAfter(req);
   if (retryAfter) return rateLimitedResponse(retryAfter);
 
   const brief = await analyzeMedicalPacket(input);

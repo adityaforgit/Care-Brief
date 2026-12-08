@@ -36,9 +36,9 @@ export function createCareBriefServices(apiKey?: string) {
 export async function analyzeMedicalPacket(
   input: AnalyzeRequest,
 ): Promise<VerifiedBrief> {
-  return createCareBriefServices(process.env.GEMINI_API_KEY).analyzeMedicalPacket(
-    input,
-  );
+  return createCareBriefServices(
+    process.env.GEMINI_API_KEY,
+  ).analyzeMedicalPacket(input);
 }
 
 export async function generateChatReply(

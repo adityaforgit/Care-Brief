@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #F4F6F8;
-  --foreground: #0F172A;
+  --background: #f4f6f8;
+  --foreground: #0f172a;
 }
 
 @theme inline {
@@ -20,6 +20,6 @@ body {
 
 /* Ensure keyboard focus is always clearly visible across interactive controls */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid #0D4F66;
+  outline: 2px solid #0d4f66;
   outline-offset: 2px;
 }

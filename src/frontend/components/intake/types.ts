@@ -1,4 +1,7 @@
-import type { PdfCategory, PhotoCategory } from "@/shared/schemas/carebrief.schema";
+import type {
+  PdfCategory,
+  PhotoCategory,
+} from "@/shared/schemas/carebrief.schema";
 
 export interface AttachedPdf {
   id: string;

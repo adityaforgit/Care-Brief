@@ -44,7 +44,8 @@ export const DEMO_CASES: Record<DemoCaseId, DemoCase> = {
       {
         name: "Discharge_Summary_2021.pdf",
         date: "Nov 2021",
-        excerpt: "Allergies: Severe Penicillin allergy (hives observed on ward).",
+        excerpt:
+          "Allergies: Severe Penicillin allergy (hives observed on ward).",
       },
       {
         name: "Clinic_Admission_Form_2025.pdf",
@@ -59,7 +60,8 @@ export const DEMO_CASES: Record<DemoCaseId, DemoCase> = {
         badge: "Conflict",
         summary:
           "2021 discharge summary lists severe Penicillin allergy, while 2025 form states no known allergies.",
-        citation: "Discharge_Summary_2021.pdf p. 1 · Admission_Form_2025.pdf p. 1",
+        citation:
+          "Discharge_Summary_2021.pdf p. 1 · Admission_Form_2025.pdf p. 1",
         question:
           "Should Penicillin remain flagged as an active severe allergy despite the 2025 intake entry?",
       },

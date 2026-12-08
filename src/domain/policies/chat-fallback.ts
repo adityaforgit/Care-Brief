@@ -8,16 +8,21 @@ const DIAGNOSTIC_OR_PRESCRIPTION_RE =
   /\b(?:diagnose(?: me| my symptoms)?|do i have|what (?:disease|illness) do i have|which (?:medicine|medication|drug) should i take|prescribe (?:me|a|some)|(?:should|can) i (?:take|stop taking|increase|decrease|double|skip|change)|is it (?:cancer|serious)|treat me)\b/i;
 
 function latestUserText(input: ChatRequest): string {
-  return input.messages.findLast((message) => message.role === "user")?.content ?? "";
+  return (
+    input.messages.findLast((message) => message.role === "user")?.content ?? ""
+  );
 }
 
-export function getClinicalBoundaryReply(input: ChatRequest): ChatResponse | null {
+export function getClinicalBoundaryReply(
+  input: ChatRequest,
+): ChatResponse | null {
   if (!DIAGNOSTIC_OR_PRESCRIPTION_RE.test(latestUserText(input))) return null;
 
   const conflict = input.briefContext?.conflicts[0];
   return {
     mode: "fallback",
-    reply: "I can't diagnose conditions or recommend medications. CareBrief helps you prepare questions for your clinician.",
+    reply:
+      "I can't diagnose conditions or recommend medications. CareBrief helps you prepare questions for your clinician.",
     suggestedQuestion: conflict
       ? `Based on ${conflict.citation}, how should we address ${conflict.topic} before treatment?`
       : "Based on these records and symptoms, what should I discuss with you before making any medication changes?",
@@ -113,14 +118,17 @@ export function buildChatFallbackReply(input: ChatRequest): ChatResponse {
   if (/\b(?:privacy|store|storage|data|protect)\b/i.test(lower)) {
     return {
       mode: "fallback",
-      reply: "CareBrief keeps your active brief in memory. When Gemini is available, it may receive submitted record content for analysis or your chat messages and relevant brief details when you send a message.",
+      reply:
+        "CareBrief keeps your active brief in memory. When Gemini is available, it may receive submitted record content for analysis or your chat messages and relevant brief details when you send a message.",
       suggestedQuestion: null,
     };
   }
 
   if (ctx) return replyForBriefContext(lower, ctx);
 
-  if (/(mode|focus|consultation|pre-op|specialist|medication review)/i.test(lower)) {
+  if (
+    /(mode|focus|consultation|pre-op|specialist|medication review)/i.test(lower)
+  ) {
     return {
       mode: "fallback",
       reply: `You're currently in "${input.visitPurpose}" mode. Each Visit Focus prioritizes different questions on your 1-page A4 brief: General Consultation (balanced summary), Specialist Follow-up (labs & post-discharge changes), Medication Review (doses & allergy clashes), and Pre-Op Intake (missing fields & clearance checks).`,

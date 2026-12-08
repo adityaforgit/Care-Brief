@@ -54,7 +54,10 @@ function hasContiguousTokenMatch(
     const prevToken = pageTokens[i - 1];
     const preceding = pageTokens.slice(Math.max(0, i - 3), i).join(" ");
     if (
-      (NEGATION_TOKENS.has(prevToken) || /\b(?:no (?:evidence|history|sign) of|negative for|denies any)$/.test(preceding)) &&
+      (NEGATION_TOKENS.has(prevToken) ||
+        /\b(?:no (?:evidence|history|sign) of|negative for|denies any)$/.test(
+          preceding,
+        )) &&
       !NEGATION_TOKENS.has(quoteTokens[0])
     ) {
       continue;
@@ -112,7 +115,8 @@ export function createQuoteVerifier(pages: ExtractedPage[]) {
     const paddedQuote = ` ${normalizedQuote} `;
     for (const term of requiredTerms) {
       const normalizedTerm = normalizeForMatch(term);
-      if (!normalizedTerm || !paddedQuote.includes(` ${normalizedTerm} `)) return "source_needs_checking";
+      if (!normalizedTerm || !paddedQuote.includes(` ${normalizedTerm} `))
+        return "source_needs_checking";
     }
 
     let tokens = pageTokens.get(page);
@@ -120,7 +124,9 @@ export function createQuoteVerifier(pages: ExtractedPage[]) {
       tokens = normalizeForMatch(page.text).split(" ");
       pageTokens.set(page, tokens);
     }
-    return hasContiguousTokenMatch(tokens, normalizedQuote.split(" ")) ? "verified" : "source_needs_checking";
+    return hasContiguousTokenMatch(tokens, normalizedQuote.split(" "))
+      ? "verified"
+      : "source_needs_checking";
   }
 
   return { getPage, verify };

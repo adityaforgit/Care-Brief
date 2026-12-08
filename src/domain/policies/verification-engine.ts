@@ -2,6 +2,7 @@ import type {
   ExtractedPage,
   PhotoPayload,
   RawGeminiExtraction,
+  RuleBasedExtraction,
   VerifiedAllergy,
   VerifiedBrief,
   VerifiedConflict,
@@ -24,9 +25,12 @@ export {
 } from "@/domain/policies/quote-matcher";
 
 const PURPOSE_KEYWORDS: Record<VisitPurpose, RegExp | null> = {
-  "Medication Review": /(dose|mg|medication|drug|allergy|rx|tablet|penicillin|antibiotic)/,
-  "Pre-Op Intake": /(allerg|missing|clearance|bleed|thinner|anesthesia|fasting|intake)/,
-  "Specialist Follow-up": /(lab|scan|follow|specialist|discharge|progression|result)/,
+  "Medication Review":
+    /(dose|mg|medication|drug|allergy|rx|tablet|penicillin|antibiotic)/,
+  "Pre-Op Intake":
+    /(allerg|missing|clearance|bleed|thinner|anesthesia|fasting|intake)/,
+  "Specialist Follow-up":
+    /(lab|scan|follow|specialist|discharge|progression|result)/,
   "General Consultation": null,
 };
 
@@ -53,7 +57,7 @@ function scoreQuestionForPurpose(
  * over raw AI (or fallback) extraction output.
  */
 export function runDeterministicVerification(params: {
-  extraction: RawGeminiExtraction;
+  extraction: RawGeminiExtraction | RuleBasedExtraction;
   pages: ExtractedPage[];
   photos?: PhotoPayload[];
   visitPurpose: VisitPurpose;
@@ -72,8 +76,12 @@ export function runDeterministicVerification(params: {
   } = params;
 
   const pdfIds = new Set(pages.map((page) => page.fileId));
-  const pdfDocuments = extraction.documents.filter((doc) => pdfIds.has(doc.fileId));
-  const clinicalDocs = pdfDocuments.filter((doc) => doc.classification === "clinical");
+  const pdfDocuments = extraction.documents.filter((doc) =>
+    pdfIds.has(doc.fileId),
+  );
+  const clinicalDocs = pdfDocuments.filter(
+    (doc) => doc.classification === "clinical",
+  );
   const excludedDocs = pdfDocuments
     .filter((doc) => doc.classification === "non_medical")
     .map((doc) => ({
@@ -146,22 +154,29 @@ export function runDeterministicVerification(params: {
     };
   }
 
-  const photoPages: ExtractedPage[] = photos.filter((photo) => !pdfIds.has(photo.id)).map((photo) => ({
-    fileId: photo.id,
-    fileName: photo.name,
-    category: "Other",
-    pageNumber: 1,
-    text: "",
-    hasSelectableText: false,
-    imageDataUrl: photo.dataUrl,
-  }));
+  const photoPages: ExtractedPage[] = photos
+    .filter((photo) => !pdfIds.has(photo.id))
+    .map((photo) => ({
+      fileId: photo.id,
+      fileName: photo.name,
+      category: "Other",
+      pageNumber: 1,
+      text: "",
+      hasSelectableText: false,
+      imageDataUrl: photo.dataUrl,
+    }));
   const sourcePages = [...clinicalPages, ...photoPages];
   const documentSourceIds = new Set(sourcePages.map((page) => page.fileId));
   const keepRef = (fileId: string) => documentSourceIds.has(fileId);
   const quoteVerifier = createQuoteVerifier(sourcePages);
 
   function verifiedSource(
-    ref: { fileId: string; fileName: string; pageNumber: number; quote: string },
+    ref: {
+      fileId: string;
+      fileName: string;
+      pageNumber: number;
+      quote: string;
+    },
     requiredTerms?: readonly string[],
   ): VerifiedSourceRef {
     const page = quoteVerifier.getPage(ref.fileId, ref.pageNumber);
@@ -170,7 +185,12 @@ export function runDeterministicVerification(params: {
       fileName: page?.fileName ?? ref.fileName,
       pageNumber: ref.pageNumber,
       quote: ref.quote,
-      verificationStatus: quoteVerifier.verify(ref.quote, ref.fileId, ref.pageNumber, requiredTerms),
+      verificationStatus: quoteVerifier.verify(
+        ref.quote,
+        ref.fileId,
+        ref.pageNumber,
+        requiredTerms,
+      ),
     };
   }
 
@@ -178,7 +198,9 @@ export function runDeterministicVerification(params: {
     .filter((item) => keepRef(item.fileId))
     .map((item) => ({
       substance:
-        item.status === "information_missing" ? "Allergy field" : item.substance,
+        item.status === "information_missing"
+          ? "Allergy field"
+          : item.substance,
       status: item.status,
       displayLabel:
         item.status === "information_missing"
@@ -195,14 +217,26 @@ export function runDeterministicVerification(params: {
   const medications: VerifiedMedication[] = extraction.medications
     .filter((item) => keepRef(item.fileId))
     .map((item) => {
-      const source = verifiedSource(item, item.status === "verified" ? [item.name, item.dose] : [item.name]);
+      const reportsDose =
+        item.status === "verified" || item.status === "rule_based_candidate";
+      const source = verifiedSource(
+        item,
+        reportsDose ? [item.name, item.dose] : [item.name],
+      );
       const needsReview = source.verificationStatus === "source_needs_checking";
       let dose = item.dose;
       if (item.status === "unreadable_dose") dose = "Unreadable";
-      else if (item.status === "information_missing") dose = "Information missing";
+      else if (item.status === "information_missing")
+        dose = "Information missing";
       else if (needsReview) dose = "Check source";
 
-      return { name: item.name, dose, frequency: needsReview ? "Check source" : item.frequency, status: item.status, source };
+      return {
+        name: item.name,
+        dose,
+        frequency: needsReview ? "Check source" : item.frequency,
+        status: item.status,
+        source,
+      };
     });
 
   const conflicts: VerifiedConflict[] = extraction.conflicts
@@ -254,7 +288,10 @@ export function runDeterministicVerification(params: {
     }));
 
   const sortedQuestions = [...extraction.questions]
-    .filter((q) => keepRef(q.fileId) || q.fileId === "family" || q.fileId === "caregiver")
+    .filter(
+      (q) =>
+        keepRef(q.fileId) || q.fileId === "family" || q.fileId === "caregiver",
+    )
     .sort(
       (a, b) =>
         scoreQuestionForPurpose(b, visitPurpose) -

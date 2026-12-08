@@ -6,7 +6,8 @@ const SECURITY_HEADERS = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Content-Security-Policy",
-    value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    value:
+      "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   },
   {
     key: "Permissions-Policy",
@@ -15,6 +16,7 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

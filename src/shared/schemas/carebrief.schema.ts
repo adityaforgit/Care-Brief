@@ -36,10 +36,13 @@ export const PHOTO_CATEGORIES = [
 export const PhotoCategorySchema = z.enum(PHOTO_CATEGORIES);
 export type PhotoCategory = z.infer<typeof PhotoCategorySchema>;
 
-const RecordSourceIdSchema = z.string().min(1).refine(
-  (id) => id !== "family" && id !== "caregiver",
-  "Choose a source ID that is distinct from caregiver notes.",
-);
+const RecordSourceIdSchema = z
+  .string()
+  .min(1)
+  .refine(
+    (id) => id !== "family" && id !== "caregiver",
+    "Choose a source ID that is distinct from caregiver notes.",
+  );
 
 export const ExtractedPageSchema = z.object({
   fileId: RecordSourceIdSchema,
@@ -68,41 +71,62 @@ export const PhotoPayloadSchema = z.object({
 
 export type PhotoPayload = z.infer<typeof PhotoPayloadSchema>;
 
-export const AnalyzeRequestSchema = z.object({
-  visitPurpose: VisitPurposeSchema,
-  consentConfirmed: z.boolean(),
-  pages: z.array(ExtractedPageSchema).min(1).max(MAX_ANALYSIS_PAGES),
-  photos: z.array(PhotoPayloadSchema).max(MAX_ANALYSIS_PHOTOS).default([]),
-  familyTextNote: z.string().max(4000).default(""),
-  voiceAudioDataUrl: z
-    .string()
-    .refine(isSafeAudioDataUrl, "Unsupported or oversized audio payload.")
-    .optional(),
-}).superRefine(({ pages, photos }, ctx) => {
-  const pdfs = new Map<string, { fileName: string; category: PdfCategory; pageNumbers: Set<number> }>();
-  pages.forEach((page, index) => {
-    const pdf = pdfs.get(page.fileId);
-    if (!pdf) {
-      pdfs.set(page.fileId, { fileName: page.fileName, category: page.category, pageNumbers: new Set([page.pageNumber]) });
-      return;
-    }
-    if (pdf.fileName !== page.fileName || pdf.category !== page.category) {
-      ctx.addIssue({ code: "custom", path: ["pages", index, "fileId"], message: "A PDF source ID must refer to one file name and category." });
-    }
-    if (pdf.pageNumbers.has(page.pageNumber)) {
-      ctx.addIssue({ code: "custom", path: ["pages", index, "pageNumber"], message: "Each cited page number must be unique within a PDF." });
-    }
-    pdf.pageNumbers.add(page.pageNumber);
-  });
+export const AnalyzeRequestSchema = z
+  .object({
+    visitPurpose: VisitPurposeSchema,
+    consentConfirmed: z.boolean(),
+    pages: z.array(ExtractedPageSchema).min(1).max(MAX_ANALYSIS_PAGES),
+    photos: z.array(PhotoPayloadSchema).max(MAX_ANALYSIS_PHOTOS).default([]),
+    familyTextNote: z.string().max(4000).default(""),
+    voiceAudioDataUrl: z
+      .string()
+      .refine(isSafeAudioDataUrl, "Unsupported or oversized audio payload.")
+      .optional(),
+  })
+  .superRefine(({ pages, photos }, ctx) => {
+    const pdfs = new Map<
+      string,
+      { fileName: string; category: PdfCategory; pageNumbers: Set<number> }
+    >();
+    pages.forEach((page, index) => {
+      const pdf = pdfs.get(page.fileId);
+      if (!pdf) {
+        pdfs.set(page.fileId, {
+          fileName: page.fileName,
+          category: page.category,
+          pageNumbers: new Set([page.pageNumber]),
+        });
+        return;
+      }
+      if (pdf.fileName !== page.fileName || pdf.category !== page.category) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["pages", index, "fileId"],
+          message: "A PDF source ID must refer to one file name and category.",
+        });
+      }
+      if (pdf.pageNumbers.has(page.pageNumber)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["pages", index, "pageNumber"],
+          message: "Each cited page number must be unique within a PDF.",
+        });
+      }
+      pdf.pageNumbers.add(page.pageNumber);
+    });
 
-  const photoIds = new Set<string>();
-  photos.forEach((photo, index) => {
-    if (pdfs.has(photo.id) || photoIds.has(photo.id)) {
-      ctx.addIssue({ code: "custom", path: ["photos", index, "id"], message: "Each photo must have its own source ID." });
-    }
-    photoIds.add(photo.id);
+    const photoIds = new Set<string>();
+    photos.forEach((photo, index) => {
+      if (pdfs.has(photo.id) || photoIds.has(photo.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["photos", index, "id"],
+          message: "Each photo must have its own source ID.",
+        });
+      }
+      photoIds.add(photo.id);
+    });
   });
-});
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
 
@@ -208,12 +232,16 @@ export const RawGeminiExtractionSchema = z.object({
 });
 
 export type RawGeminiExtraction = z.infer<typeof RawGeminiExtractionSchema>;
+export type RuleBasedExtraction = Omit<RawGeminiExtraction, "medications"> & {
+  medications: Array<
+    Omit<RawGeminiExtraction["medications"][number], "status"> & {
+      status: "rule_based_candidate";
+    }
+  >;
+};
 
 export type QuoteVerificationStatus =
-  | "verified"
-  | "source_needs_checking"
-  | "image_derived"
-  | "family_reported";
+  "verified" | "source_needs_checking" | "image_derived" | "family_reported";
 
 export interface VerifiedSourceRef {
   fileId: string;
@@ -225,7 +253,11 @@ export interface VerifiedSourceRef {
 
 export interface VerifiedAllergy {
   substance: string;
-  status: "confirmed_allergy" | "no_known_allergies" | "information_missing" | "unreadable";
+  status:
+    | "confirmed_allergy"
+    | "no_known_allergies"
+    | "information_missing"
+    | "unreadable";
   displayLabel: string;
   reactionOrDetail: string | null;
   source: VerifiedSourceRef;
@@ -235,7 +267,11 @@ export interface VerifiedMedication {
   name: string;
   dose: string;
   frequency: string;
-  status: "verified" | "unreadable_dose" | "information_missing";
+  status:
+    | "verified"
+    | "unreadable_dose"
+    | "information_missing"
+    | "rule_based_candidate";
   source: VerifiedSourceRef;
 }
 
@@ -377,8 +413,14 @@ export const ChatBriefContextSchema = z.object({
 export type ChatBriefContext = z.infer<typeof ChatBriefContextSchema>;
 
 export const ChatRequestSchema = z.object({
-  messages: z.array(ChatMessageSchema).min(1).max(20)
-    .refine((messages) => messages.at(-1)?.role === "user", "End the conversation with a user message."),
+  messages: z
+    .array(ChatMessageSchema)
+    .min(1)
+    .max(20)
+    .refine(
+      (messages) => messages.at(-1)?.role === "user",
+      "End the conversation with a user message.",
+    ),
   visitPurpose: VisitPurposeSchema,
   briefContext: ChatBriefContextSchema.nullable().optional(),
 });
@@ -394,9 +436,7 @@ export interface ChatResponse {
 /**
  * Extracts a compact, PII-minimal brief summary safe to send to /api/chat.
  */
-export function buildChatBriefContext(
-  brief: VerifiedBrief,
-): ChatBriefContext {
+export function buildChatBriefContext(brief: VerifiedBrief): ChatBriefContext {
   return {
     visitPurpose: brief.visitPurpose,
     documentNames: brief.clinicalDocuments.map((d) => d.fileName),
@@ -405,12 +445,18 @@ export function buildChatBriefContext(
       label: a.displayLabel,
       citation: `${a.source.fileName} p.${a.source.pageNumber}`,
     })),
-    medications: brief.medications.filter((m) => m.source.verificationStatus === "verified").map((m) => ({
-      name: m.name,
-      dose: m.dose,
-      frequency: m.frequency,
-      citation: `${m.source.fileName} p.${m.source.pageNumber}`,
-    })),
+    medications: brief.medications
+      .filter(
+        (m) =>
+          m.status !== "rule_based_candidate" &&
+          m.source.verificationStatus === "verified",
+      )
+      .map((m) => ({
+        name: m.name,
+        dose: m.dose,
+        frequency: m.frequency,
+        citation: `${m.source.fileName} p.${m.source.pageNumber}`,
+      })),
     conflicts: brief.conflicts.map((c) => ({
       topic: c.topic,
       summary: c.summary,
@@ -424,7 +470,8 @@ export function buildChatBriefContext(
       item: u.item,
       citation: `${u.source.fileName} p.${u.source.pageNumber}`,
     })),
-    familyNote: brief.familyReported.textNote || brief.familyReported.voiceSummary,
+    familyNote:
+      brief.familyReported.textNote || brief.familyReported.voiceSummary,
     questions: brief.questions.map((q) => q.question),
   };
 }

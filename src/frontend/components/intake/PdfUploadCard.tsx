@@ -2,8 +2,14 @@
 
 import { useState } from "react";
 import { FileCheck2, FileText, Trash2, Upload } from "lucide-react";
-import { PDF_CATEGORIES, type PdfCategory } from "@/shared/schemas/carebrief.schema";
-import { formatFileSize, type AttachedPdf } from "@/frontend/components/intake/types";
+import {
+  PDF_CATEGORIES,
+  type PdfCategory,
+} from "@/shared/schemas/carebrief.schema";
+import {
+  formatFileSize,
+  type AttachedPdf,
+} from "@/frontend/components/intake/types";
 
 interface PdfUploadCardProps {
   pdfs: AttachedPdf[];
@@ -35,19 +41,25 @@ export default function PdfUploadCard({
             >
               1
             </span>
-            <h2 id="pdf-intake-heading" className="text-lg font-bold text-[#0F172A]">
+            <h2
+              id="pdf-intake-heading"
+              className="text-lg font-bold text-[#0F172A]"
+            >
               Medical Records (PDF)
             </h2>
           </div>
           <p className="mt-1 text-sm text-[#475569]">
-            Discharge summaries, outpatient prescriptions, lab reports, or admission
-            forms.
+            Discharge summaries, outpatient prescriptions, lab reports, or
+            admission forms.
           </p>
         </div>
 
         {pdfs.length > 0 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#0D4F66]">
-            <FileCheck2 className="h-3.5 w-3.5 text-[#0E7490]" aria-hidden="true" />
+            <FileCheck2
+              className="h-3.5 w-3.5 text-[#0E7490]"
+              aria-hidden="true"
+            />
             {pdfs.length} {pdfs.length === 1 ? "PDF ready" : "PDFs ready"}
           </span>
         )}
@@ -104,7 +116,10 @@ export default function PdfUploadCard({
       </label>
 
       {pdfs.length > 0 && (
-        <ul className="mt-4 flex flex-col gap-2.5" aria-label="Attached PDF records">
+        <ul
+          className="mt-4 flex flex-col gap-2.5"
+          aria-label="Attached PDF records"
+        >
           {pdfs.map((doc) => (
             <li
               key={doc.id}

@@ -38,7 +38,10 @@ export default function PhotoUploadCard({
             >
               2
             </span>
-            <h2 id="photo-intake-heading" className="text-base font-bold text-[#0F172A]">
+            <h2
+              id="photo-intake-heading"
+              className="text-base font-bold text-[#0F172A]"
+            >
               Record Photos
             </h2>
           </div>
@@ -114,7 +117,10 @@ export default function PhotoUploadCard({
                     aria-label={`Photo category for ${photo.name}`}
                     value={photo.category}
                     onChange={(e) =>
-                      onUpdateCategory(photo.id, e.target.value as PhotoCategory)
+                      onUpdateCategory(
+                        photo.id,
+                        e.target.value as PhotoCategory,
+                      )
                     }
                     className="mt-1 rounded border border-[#CBD5E1] bg-white px-1.5 py-0.5 text-[11px] font-medium text-[#0D4F66]"
                   >

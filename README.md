@@ -12,9 +12,9 @@ Built by **Aditya Thakur** for **PromptWars × Hoollow 1.0** on Hack2Skill · So
 
 Open the demo to explore two fictional cases without uploading a document.
 
-| Case | What the records say | What to look for |
-| --- | --- | --- |
-| **A · Allergy Conflict** | A 2021 discharge summary records a penicillin allergy with hives. A 2025 admission form says “No known allergies.” | The **Conflict** finding cites both PDFs. The caregiver’s recollection appears separately as a **Family Note**. |
+| Case                         | What the records say                                                                                                       | What to look for                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **A · Allergy Conflict**     | A 2021 discharge summary records a penicillin allergy with hives. A 2025 admission form says “No known allergies.”         | The **Conflict** finding cites both PDFs. The caregiver’s recollection appears separately as a **Family Note**.  |
 | **B · Missing & Unreadable** | An intake checklist has blank allergy and medication fields. A prescription names amlodipine, but the strength is smudged. | CareBrief gives the blank fields and unreadable dose separate labels. Each finding has a question for the visit. |
 
 **What counts as verified?** A source check compares an extracted quote with the cited page. A match establishes what the record says. The clinician determines which allergy or medication entry is accurate.
@@ -34,35 +34,45 @@ A family preparing for a specialist visit may have a discharge PDF, a photo of a
 
 ## Gemini and source verification
 
+### PromptWars requirements and evidence
+
+| Requirement                                       | CareBrief feature                                                                                                            | Implementation                                                                                                                          | Test                                                                                                                          |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Bridge human intent and a complex system          | Patients choose a visit focus and turn scattered records into questions to bring to a clinician.                             | [Intake](src/frontend/components/LandingPage.tsx) · [Question ranking](src/domain/policies/verification-engine.ts)                      | [Intake and consent](src/__tests__/visit-components.test.tsx) · [Question ranking](src/__tests__/verification-engine.test.ts) |
+| Accept messy, unstructured real-world input       | Browser intake accepts PDFs, prepares scanned-page images, and can attach photos and caregiver notes or audio.               | [PDF extraction](src/frontend/services/pdf-extractor.ts) · [Voice intake](src/frontend/components/intake/VoiceNoteCard.tsx)             | [Mixed packet](src/__tests__/gemini-extraction.test.ts) · [Microphone cancellation](src/__tests__/visit-components.test.tsx)  |
+| Use Gemini to structure the input                 | The Gemini adapter extracts structured findings from text and attachments in a single request.                               | [Gemini extraction](src/infrastructure/gemini/gemini-extraction.adapter.ts)                                                             | [Gemini payload and response](src/__tests__/gemini-extraction.test.ts)                                                        |
+| Verify the evidence                               | Users can open exact-page quotes, review image evidence, and see conflicts, missing fields, and patient-identity mismatches. | [Verification engine](src/domain/policies/verification-engine.ts) · [Source panel](src/frontend/components/review/SourceCheckPanel.tsx) | [Verification and patient checks](src/__tests__/verification-engine.test.ts) · [Citation review](e2e/demo.spec.ts)            |
+| Produce a useful next action for societal benefit | Users can take the questions and their citations to a clinician in a one-page A4 brief.                                      | [Brief review](src/frontend/components/BriefReviewView.tsx) · [A4 export](src/frontend/services/a4-pdf-generator.tsx)                   | [PDF dimensions and contents](src/__tests__/a4-pdf-generator.test.ts) · [Browser download](e2e/demo.spec.ts)                  |
+
 Gemini extracts structured details from text, images and audio. Zod validates the data shape. TypeScript rules then compare patient identifiers, allergy entries and supporting quotes.
 
 ![CareBrief processing flow from consent through source checks to clinical review and PDF export](docs/carebrief-architecture.png)
 
-| Check | Application behavior |
-| --- | --- |
-| Patient identity | Conflicting identifiers across clinical PDFs block combined brief generation. |
-| Document relevance | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason. |
-| Quote matching | The engine checks for a contiguous quote on the cited page after normalizing formatting differences. Unmatched quotes carry **Source needs checking**. |
-| Scanned pages | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence. |
-| Missing or unreadable details | Blank fields remain missing. An illegible dose remains unreadable. |
-| Gemini availability | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. The API reports which mode produced the result. |
+| Check                         | Application behavior                                                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Patient identity              | Conflicting identifiers across clinical PDFs block combined brief generation.                                                                              |
+| Document relevance            | Non-medical PDFs are excluded. If all PDFs are non-medical, analysis stops and reports the reason.                                                         |
+| Quote matching                | The engine checks for a contiguous quote on the cited page after normalizing formatting differences. Unmatched quotes carry **Source needs checking**.     |
+| Scanned pages                 | Image-derived entries retain a scanned-page label so reviewers can inspect the visual evidence.                                                            |
+| Missing or unreadable details | Blank fields remain missing. An illegible dose remains unreadable.                                                                                         |
+| Gemini availability           | A missing key, quota limit or Gemini error activates a labeled rule-based fallback. Medication matches appear as candidates to confirm with the clinician. |
 
 ## Technology and repository guide
 
-| Component | Technology | Implementation |
-| --- | --- | --- |
-| Intake and review | Next.js App Router, React, TypeScript, Tailwind CSS, Lucide | [Frontend components](src/frontend/components/) |
-| Analysis and chat | Google Gen AI SDK, Gemini 3.5 Flash-Lite | [Application use-cases](src/application/) · [Gemini adapters](src/infrastructure/gemini/) |
-| Validation and comparison | Zod, magic-byte sniffing, and deterministic TypeScript rules | [Schemas](src/shared/schemas/carebrief.schema.ts) · [File validation](src/shared/security/file-validation.ts) · [Verification engine](src/domain/policies/verification-engine.ts) |
-| Document processing and export | PDF.js and React PDF Renderer | [PDF extraction](src/frontend/services/pdf-extractor.ts) · [A4 generation](src/frontend/services/a4-pdf-generator.tsx) |
-| Quality and security | Vitest, TypeScript, ESLint, CI, and security headers | [Test suites](src/__tests__/) · [Security policy](SECURITY.md) |
+| Component                      | Technology                                                   | Implementation                                                                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake and review              | Next.js App Router, React, TypeScript, Tailwind CSS, Lucide  | [Frontend components](src/frontend/components/)                                                                                                                                   |
+| Analysis and chat              | Google Gen AI SDK, Gemini 3.5 Flash-Lite                     | [Application use-cases](src/application/) · [Gemini adapters](src/infrastructure/gemini/)                                                                                         |
+| Validation and comparison      | Zod, magic-byte sniffing, and deterministic TypeScript rules | [Schemas](src/shared/schemas/carebrief.schema.ts) · [File validation](src/shared/security/file-validation.ts) · [Verification engine](src/domain/policies/verification-engine.ts) |
+| Document processing and export | PDF.js and React PDF Renderer                                | [PDF extraction](src/frontend/services/pdf-extractor.ts) · [A4 generation](src/frontend/services/a4-pdf-generator.tsx)                                                            |
+| Quality and security           | Vitest, TypeScript, ESLint, CI, and security headers         | [Test suites](src/__tests__/) · [Security policy](SECURITY.md)                                                                                                                    |
 
 ### API routes
 
-| Route | Input and result |
-| --- | --- |
+| Route                                               | Input and result                                                                                                                                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`POST /api/analyze`](src/app/api/analyze/route.ts) | Accepts consent, visit focus, extracted pages and optional photos, audio or notes. Returns the brief, analysis mode and status such as `ok`, `all_non_medical` or `patient_id_mismatch`. |
-| [`POST /api/chat`](src/app/api/chat/route.ts) | Accepts messages, visit focus and optional brief context. Returns a reply, processing mode and an optional question to add to the brief. |
+| [`POST /api/chat`](src/app/api/chat/route.ts)       | Accepts messages, visit focus and optional brief context. Returns a reply, processing mode and an optional question to add to the brief.                                                 |
 
 ## Run locally
 
@@ -85,10 +95,12 @@ For Vercel, set the same variable in the project's environment settings and rede
 
 ## Testing and accessibility
 
-Vitest covers source and patient checks, both API routes, request and attachment limits, Gemini audio handling, fallback behavior, and the exported PDF’s page size and content.
+Vitest covers source and patient checks, both API routes, request and attachment limits, Gemini audio handling, fallback behavior, component interactions, and the exported PDF’s page size and content. The coverage command enforces separate thresholds for the app overall and for server and shared logic.
 
 ```bash
-npm run verify   # lint, strict typecheck, vitest suite, and production build
+npm run verify   # formatting, lint, type check, coverage, and production build
+npx playwright install chromium
+npm run test:e2e # runs the demo against the production build from verify
 ```
 
 The intake supports written notes as an alternative to audio. The intro respects reduced-motion preferences. Findings include text labels that explain the issue alongside its visual styling.

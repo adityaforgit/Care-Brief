@@ -18,19 +18,30 @@ function defaultFormatProviderError(): string {
   return "Extraction provider unavailable. Showing rule-based results.";
 }
 
-function describeInputCoverage(brief: VerifiedBrief, input: AnalyzeRequest): VerifiedBrief {
+function describeInputCoverage(
+  brief: VerifiedBrief,
+  input: AnalyzeRequest,
+): VerifiedBrief {
   const notices: string[] = [];
   const hasScannedPages = input.pages.some((page) => !page.hasSelectableText);
   if (brief.analysisMode === "fallback") {
     if (hasScannedPages || input.photos.length > 0) {
-      notices.push("Rule-based analysis uses PDF text. Review the original scans and photos for any details that only appear in images.");
+      notices.push(
+        "Rule-based analysis uses PDF text. Review the original scans and photos for any details that only appear in images.",
+      );
     }
-  } else if (input.pages.some((page) => !page.hasSelectableText && !page.imageDataUrl)) {
-    notices.push("Some scanned pages were submitted without image previews. Review those pages in the original PDFs.");
+  } else if (
+    input.pages.some((page) => !page.hasSelectableText && !page.imageDataUrl)
+  ) {
+    notices.push(
+      "Some scanned pages were submitted without image previews. Review those pages in the original PDFs.",
+    );
   }
 
   if (input.voiceAudioDataUrl && !brief.familyReported.voiceSummary?.trim()) {
-    notices.push("The attached voice note was not summarized. Add its key details as a written family note and run the brief again.");
+    notices.push(
+      "The attached voice note was not summarized. Add its key details as a written family note and run the brief again.",
+    );
   }
 
   return { ...brief, reviewNotices: notices };
@@ -56,17 +67,27 @@ export function createAnalyzeMedicalPacketUseCase(
     if (deps.extractionPort) {
       try {
         const extraction = await deps.extractionPort.extract(input);
-        return describeInputCoverage(runDeterministicVerification({ ...input, extraction, analysisMode: "gemini" }), input);
+        return describeInputCoverage(
+          runDeterministicVerification({
+            ...input,
+            extraction,
+            analysisMode: "gemini",
+          }),
+          input,
+        );
       } catch (err) {
         fallbackReason = formatError(err);
       }
     }
 
-    return describeInputCoverage(runDeterministicVerification({
-      ...input,
-      extraction: buildFallbackExtraction(input),
-      analysisMode: "fallback",
-      fallbackReason,
-    }), input);
+    return describeInputCoverage(
+      runDeterministicVerification({
+        ...input,
+        extraction: buildFallbackExtraction(input),
+        analysisMode: "fallback",
+        fallbackReason,
+      }),
+      input,
+    );
   };
 }

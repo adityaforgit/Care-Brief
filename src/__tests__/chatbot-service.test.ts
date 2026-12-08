@@ -7,7 +7,9 @@ import type { ChatBriefContext } from "@/shared/schemas/carebrief.schema";
 const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
 
 vi.mock("@google/genai", () => ({
-  GoogleGenAI: class { models = { generateContent }; },
+  GoogleGenAI: class {
+    models = { generateContent };
+  },
 }));
 
 const SAMPLE_CHAT_CONTEXT: ChatBriefContext = {
@@ -36,42 +38,66 @@ const SAMPLE_CHAT_CONTEXT: ChatBriefContext = {
       topic: "Penicillin Allergy Conflict",
       summary:
         "2021 discharge summary lists severe Penicillin allergy, while 2025 form says No known allergies.",
-      citation: "Discharge_Summary_2021.pdf p.1 vs Clinic_Admission_Form_2025.pdf p.1",
+      citation:
+        "Discharge_Summary_2021.pdf p.1 vs Clinic_Admission_Form_2025.pdf p.1",
     },
   ],
   missingFields: [],
   unreadableItems: [],
   familyNote: "Dad had hives after an antibiotic in 2021.",
-  questions: [
-    "Should Penicillin remain flagged as an active allergy?",
-  ],
+  questions: ["Should Penicillin remain flagged as an active allergy?"],
 };
 
 describe("CareBrief chatbot fallback & safety guardrails", () => {
   it("handles direct medication-change requests locally with a provider configured", async () => {
     const generateReply = vi.fn();
-    const generateChat = createChatWithAssistantUseCase({ chatPort: { generateReply } });
-    const result = await generateChat({ visitPurpose: "Medication Review", messages: [
-      { id: "question", role: "user", content: "Should I change my dose?" },
-    ] });
+    const generateChat = createChatWithAssistantUseCase({
+      chatPort: { generateReply },
+    });
+    const result = await generateChat({
+      visitPurpose: "Medication Review",
+      messages: [
+        { id: "question", role: "user", content: "Should I change my dose?" },
+      ],
+    });
 
-    expect(result.reply).toContain("can't diagnose conditions or recommend medications");
+    expect(result.reply).toContain(
+      "can't diagnose conditions or recommend medications",
+    );
     expect(generateReply).not.toHaveBeenCalled();
   });
 
   it("passes the active brief as user data for ordinary visit-preparation questions", async () => {
-    generateContent.mockResolvedValue({ text: JSON.stringify({ reply: "Review both records with your clinician.", suggestedQuestion: null }) });
-    const generateChat = createChatWithAssistantUseCase({ chatPort: new GeminiChatAdapter("test") });
+    generateContent.mockResolvedValue({
+      text: JSON.stringify({
+        reply: "Review both records with your clinician.",
+        suggestedQuestion: null,
+      }),
+    });
+    const generateChat = createChatWithAssistantUseCase({
+      chatPort: new GeminiChatAdapter("test"),
+    });
     const result = await generateChat({
-      visitPurpose: "Medication Review", briefContext: SAMPLE_CHAT_CONTEXT,
-      messages: [{ id: "question", role: "user", content: "Which records should I bring?" }],
+      visitPurpose: "Medication Review",
+      briefContext: SAMPLE_CHAT_CONTEXT,
+      messages: [
+        {
+          id: "question",
+          role: "user",
+          content: "Which records should I bring?",
+        },
+      ],
     });
 
     expect(result.mode).toBe("gemini");
     const request = generateContent.mock.lastCall?.[0];
-    expect(request.config.systemInstruction).not.toContain(SAMPLE_CHAT_CONTEXT.familyNote);
+    expect(request.config.systemInstruction).not.toContain(
+      SAMPLE_CHAT_CONTEXT.familyNote,
+    );
     expect(request.contents[0].role).toBe("user");
-    expect(request.contents[0].parts[0].text).toContain(SAMPLE_CHAT_CONTEXT.familyNote);
+    expect(request.contents[0].parts[0].text).toContain(
+      SAMPLE_CHAT_CONTEXT.familyNote,
+    );
   });
   it("refuses diagnostic or prescription requests and suggests a doctor question", () => {
     const res = buildChatFallbackReply({

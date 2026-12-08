@@ -1,7 +1,10 @@
 "use client";
 
 import { CheckCircle2, Loader2, Sparkles } from "lucide-react";
-import { VISIT_PURPOSES, type VisitPurpose } from "@/shared/schemas/carebrief.schema";
+import {
+  VISIT_PURPOSES,
+  type VisitPurpose,
+} from "@/shared/schemas/carebrief.schema";
 
 interface VisitSetupSidebarProps {
   visitPurpose: VisitPurpose;
@@ -81,7 +84,10 @@ export default function VisitSetupSidebar({
             <li className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium text-[#0F172A]">
                 {pdfCount > 0 ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#0D4F66]" aria-hidden="true" />
+                  <CheckCircle2
+                    className="h-4 w-4 text-[#0D4F66]"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <span
                     aria-hidden="true"
@@ -97,7 +103,10 @@ export default function VisitSetupSidebar({
             <li className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium text-[#334155]">
                 {photoCount > 0 ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#0E7490]" aria-hidden="true" />
+                  <CheckCircle2
+                    className="h-4 w-4 text-[#0E7490]"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <span
                     aria-hidden="true"
@@ -113,7 +122,10 @@ export default function VisitSetupSidebar({
             <li className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium text-[#334155]">
                 {hasFamilyContext ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#0E7490]" aria-hidden="true" />
+                  <CheckCircle2
+                    className="h-4 w-4 text-[#0E7490]"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <span
                     aria-hidden="true"
@@ -137,8 +149,9 @@ export default function VisitSetupSidebar({
             className="mt-0.5 h-4 w-4 rounded border-[#64748B] accent-[#0D4F66]"
           />
           <span>
-            I confirm these records are mine or I have permission to organize them for
-            this clinical consultation. I agree that submitted record content may be sent to Google Gemini for analysis.
+            I confirm these records are mine or I have permission to organize
+            them for this clinical consultation. I agree that submitted record
+            content may be sent to Google Gemini for analysis.
           </span>
         </label>
 
@@ -169,12 +182,15 @@ export default function VisitSetupSidebar({
             {voiceCaptureActive
               ? "Finish or cancel the voice recording to continue."
               : pdfCount === 0
-              ? "Attach at least 1 medical PDF to continue."
-              : "Confirm permission above to prepare your brief."}
+                ? "Attach at least 1 medical PDF to continue."
+                : "Confirm permission above to prepare your brief."}
           </p>
         )}
 
-        {(pdfCount > 0 || photoCount > 0 || hasFamilyContext || voiceCaptureActive) && (
+        {(pdfCount > 0 ||
+          photoCount > 0 ||
+          hasFamilyContext ||
+          voiceCaptureActive) && (
           <button
             type="button"
             onClick={onResetAll}

@@ -32,8 +32,12 @@ function getVisitFocusGuidance(visitPurpose: VisitPurpose): string {
   }
 }
 
-function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
-  const match = dataUrl.match(/^data:([^;]+)(?:;codecs=[a-z0-9.,-]+)?;base64,(.+)$/i);
+function parseDataUrl(
+  dataUrl: string,
+): { mimeType: string; data: string } | null {
+  const match = dataUrl.match(
+    /^data:([^;]+)(?:;codecs=[a-z0-9.,-]+)?;base64,(.+)$/i,
+  );
   if (!match) return null;
   const mimeType = match[1].toLowerCase().replace(/^image\/jpg$/, "image/jpeg");
   return { mimeType, data: match[2] };
@@ -46,7 +50,8 @@ function buildGeminiPrompt(input: AnalyzeRequest): string {
     .map(
       (p) =>
         `--- DOCUMENT fileId="${p.fileId}" fileName="${p.fileName}" category="${p.category}" pageNumber=${p.pageNumber} selectableText=${p.hasSelectableText} ---\n${
-          p.text || "[No selectable text; see attached scanned page image if present.]"
+          p.text ||
+          "[No selectable text; see attached scanned page image if present.]"
         }`,
     )
     .join("\n\n");
@@ -54,7 +59,10 @@ function buildGeminiPrompt(input: AnalyzeRequest): string {
   const photoBlock =
     input.photos.length > 0
       ? `Attached Photos (${input.photos.length}): ${input.photos
-          .map((ph) => `${ph.name} (${ph.category}; fileId="${ph.id}"; pageNumber=1)`)
+          .map(
+            (ph) =>
+              `${ph.name} (${ph.category}; fileId="${ph.id}"; pageNumber=1)`,
+          )
           .join(", ")}.`
       : "No photos attached.";
 
@@ -86,8 +94,7 @@ export class GeminiExtractionAdapter implements ExtractionPort {
 
   async extract(input: AnalyzeRequest): Promise<RawGeminiExtraction> {
     const parts: Array<
-      | { text: string }
-      | { inlineData: { mimeType: string; data: string } }
+      { text: string } | { inlineData: { mimeType: string; data: string } }
     > = [{ text: buildGeminiPrompt(input) }];
 
     for (const page of input.pages) {
@@ -95,7 +102,9 @@ export class GeminiExtractionAdapter implements ExtractionPort {
         const parsed = parseDataUrl(page.imageDataUrl);
         if (parsed) {
           parts.push(
-            { text: `Scanned PDF page: ${page.fileId}, page ${page.pageNumber} (${page.fileName}).` },
+            {
+              text: `Scanned PDF page: ${page.fileId}, page ${page.pageNumber} (${page.fileName}).`,
+            },
             { inlineData: parsed },
           );
         }
@@ -115,7 +124,10 @@ export class GeminiExtractionAdapter implements ExtractionPort {
     if (input.voiceAudioDataUrl) {
       const parsed = parseDataUrl(input.voiceAudioDataUrl);
       if (parsed) {
-        parts.push({ text: "Family-reported voice note." }, { inlineData: parsed });
+        parts.push(
+          { text: "Family-reported voice note." },
+          { inlineData: parsed },
+        );
       }
     }
 

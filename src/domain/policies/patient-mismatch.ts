@@ -18,7 +18,8 @@ function namesMatch(first: string, second: string): boolean {
   if (a.length === 1 || b.length === 1) {
     return a.length === 1 ? b.includes(a[0]) : a.includes(b[0]);
   }
-  const givenNamesMatch = a[0] === b[0] ||
+  const givenNamesMatch =
+    a[0] === b[0] ||
     (a[0].length === 1 && b[0].startsWith(a[0])) ||
     (b[0].length === 1 && a[0].startsWith(b[0]));
   return givenNamesMatch && a.at(-1) === b.at(-1);
@@ -63,7 +64,9 @@ export function detectPatientMismatch(
 
   if (normalizedNames.length > 1) {
     const hasDistinctName = normalizedNames.some((name, i) =>
-      normalizedNames.slice(i + 1).some((candidate) => !namesMatch(name, candidate)),
+      normalizedNames
+        .slice(i + 1)
+        .some((candidate) => !namesMatch(name, candidate)),
     );
 
     if (hasDistinctName) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
+import { CareBriefLogoMark } from "./CareBriefLogoMark";
 
 interface SiteFooterProps {
   onGetStarted: () => void;
@@ -26,8 +26,8 @@ export default function SiteFooter({ onGetStarted }: SiteFooterProps) {
             </div>
             <p className="mt-3.5 max-w-sm text-xs leading-relaxed text-[#475569]">
               Helping patients and caregivers organize discharge summaries,
-              prescriptions, and family recollections into clear, source-anchored
-              questions before every medical consultation.
+              prescriptions, and family recollections into clear,
+              source-anchored questions before every medical consultation.
             </p>
           </div>
 
@@ -71,7 +71,8 @@ export default function SiteFooter({ onGetStarted }: SiteFooterProps) {
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-5 text-[11px] text-[#475569]">
           <span>
-            CareBrief — Pre-visit preparation only; never diagnoses or prescribes.
+            CareBrief — Pre-visit preparation only; never diagnoses or
+            prescribes.
           </span>
         </div>
       </div>

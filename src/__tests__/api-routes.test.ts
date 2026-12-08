@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as analyzePost } from "@/app/api/analyze/route";
 import { POST as chatPost } from "@/app/api/chat/route";
 import { createRequestLimit } from "@/app/api/request";
-import { MAX_ANALYSIS_REQUEST_BYTES, MAX_CHAT_REQUEST_BYTES } from "@/shared/limits";
+import {
+  MAX_ANALYSIS_REQUEST_BYTES,
+  MAX_CHAT_REQUEST_BYTES,
+} from "@/shared/limits";
 import { DEMO_CASES } from "@/frontend/data/demo-cases";
 import type { VerifiedBrief } from "@/shared/schemas/carebrief.schema";
 
@@ -43,35 +46,68 @@ describe("API routes (/api/analyze and /api/chat)", () => {
   });
 
   const samplePage = DEMO_CASES.A.samplePages[0];
-  const samplePhoto = { id: "test-photo", name: "photo.png", category: "Report Photo", dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
+  const samplePhoto = {
+    id: "test-photo",
+    name: "photo.png",
+    category: "Report Photo",
+    dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+  };
 
   it.each([
     { pages: [samplePage, { ...samplePage }], photos: [] },
-    { pages: [samplePage, { ...samplePage, pageNumber: 2, fileName: "other.pdf" }], photos: [] },
+    {
+      pages: [
+        samplePage,
+        { ...samplePage, pageNumber: 2, fileName: "other.pdf" },
+      ],
+      photos: [],
+    },
     { pages: [{ ...samplePage, fileId: "family" }], photos: [] },
-    { pages: [samplePage], photos: [{ ...samplePhoto, id: samplePage.fileId }] },
+    {
+      pages: [samplePage],
+      photos: [{ ...samplePhoto, id: samplePage.fileId }],
+    },
     { pages: [samplePage], photos: [samplePhoto, { ...samplePhoto }] },
-  ])("rejects ambiguous citation metadata in an analysis request %#", async ({ pages, photos }) => {
-    const request = new Request("http://localhost/api/analyze", {
-      method: "POST",
-      body: JSON.stringify({ visitPurpose: "General Consultation", consentConfirmed: true, pages, photos }),
-    });
+  ])(
+    "rejects ambiguous citation metadata in an analysis request %#",
+    async ({ pages, photos }) => {
+      const request = new Request("http://localhost/api/analyze", {
+        method: "POST",
+        body: JSON.stringify({
+          visitPurpose: "General Consultation",
+          consentConfirmed: true,
+          pages,
+          photos,
+        }),
+      });
 
-    expect((await analyzePost(request)).status).toBe(400);
-  });
+      expect((await analyzePost(request)).status).toBe(400);
+    },
+  );
 
   it("explains when fallback could not read the visual and voice attachments", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    const response = await analyzePost(new Request("http://localhost/api/analyze", {
-      method: "POST",
-      body: JSON.stringify({
-        visitPurpose: "General Consultation", consentConfirmed: true,
-        pages: [samplePage, { ...samplePage, pageNumber: 2, hasSelectableText: false, text: "" }],
-        photos: [samplePhoto],
-        voiceAudioDataUrl: "data:audio/webm;codecs=opus;base64,GkXfo59ChoEB",
+    const response = await analyzePost(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        body: JSON.stringify({
+          visitPurpose: "General Consultation",
+          consentConfirmed: true,
+          pages: [
+            samplePage,
+            {
+              ...samplePage,
+              pageNumber: 2,
+              hasSelectableText: false,
+              text: "",
+            },
+          ],
+          photos: [samplePhoto],
+          voiceAudioDataUrl: "data:audio/webm;codecs=opus;base64,GkXfo59ChoEB",
+        }),
       }),
-    }));
-    const { brief } = await response.json() as { brief: VerifiedBrief };
+    );
+    const { brief } = (await response.json()) as { brief: VerifiedBrief };
 
     expect(response.status).toBe(200);
     expect(brief.status).toBe("ok");
@@ -84,27 +120,53 @@ describe("API routes (/api/analyze and /api/chat)", () => {
   it.each([
     ["analyze", analyzePost, MAX_ANALYSIS_REQUEST_BYTES],
     ["chat", chatPost, MAX_CHAT_REQUEST_BYTES],
-  ] as const)("bounds the actual /api/%s body without a content-length header", async (route, post, limit) => {
-    const request = new Request(`http://localhost/api/${route}`, {
-      method: "POST",
-      body: JSON.stringify({ text: "é".repeat(Math.ceil(limit / 2)) }),
-    });
+  ] as const)(
+    "bounds the actual /api/%s body without a content-length header",
+    async (route, post, limit) => {
+      const request = new Request(`http://localhost/api/${route}`, {
+        method: "POST",
+        body: JSON.stringify({ text: "é".repeat(Math.ceil(limit / 2)) }),
+      });
 
-    const response = await post(request);
+      const response = await post(request);
 
-    expect(response.status).toBe(413);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-  });
+      expect(response.status).toBe(413);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    },
+  );
 
-  it("allows traffic again after the instance rate-limit window expires", () => {
+  it("limits each Vercel client separately and resets its quota after the window", () => {
+    vi.stubEnv("VERCEL", "1");
     using now = vi.spyOn(Date, "now").mockReturnValue(0);
     const retryAfter = createRequestLimit(2);
+    const client = (ip: string) =>
+      new Request("https://example.com", {
+        headers: { "x-vercel-forwarded-for": ip },
+      });
+    const first = client("192.0.2.1");
+    const second = client("192.0.2.2");
 
-    expect(retryAfter()).toBe(0);
-    expect(retryAfter()).toBe(0);
-    expect(retryAfter()).toBe(60);
+    expect(retryAfter(first)).toBe(0);
+    expect(retryAfter(first)).toBe(0);
+    expect(retryAfter(first)).toBe(60);
+    expect(retryAfter(second)).toBe(0);
     now.mockReturnValue(60_000);
-    expect(retryAfter()).toBe(0);
+    expect(retryAfter(first)).toBe(0);
+  });
+
+  it("uses a configured proxy header only outside Vercel", () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "x-real-ip");
+    const retryAfter = createRequestLimit(1);
+    const trusted = new Request("https://example.com", {
+      headers: { "x-real-ip": "192.0.2.1" },
+    });
+    const ordinaryForwarding = new Request("https://example.com", {
+      headers: { "x-forwarded-for": "192.0.2.1" },
+    });
+    expect(retryAfter(trusted)).toBe(0);
+    expect(retryAfter(trusted)).toBeGreaterThan(0);
+    expect(retryAfter(ordinaryForwarding)).toBe(0);
   });
 
   it("rejects unsafe photo data URLs at the /api/analyze boundary", async () => {
@@ -209,7 +271,10 @@ describe("API routes (/api/analyze and /api/chat)", () => {
       new Request("http://localhost/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ visitPurpose: "General Consultation", messages: [] }),
+        body: JSON.stringify({
+          visitPurpose: "General Consultation",
+          messages: [],
+        }),
       }),
     );
     expect(invalidRes.status).toBe(400);

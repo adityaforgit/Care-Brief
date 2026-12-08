@@ -7,7 +7,7 @@ export function getVerificationBadge(status: QuoteVerificationStatus): {
   switch (status) {
     case "verified":
       return {
-        label: "Source verified",
+        label: "Quote matches page",
         classes: "border-teal-200 bg-teal-50 text-[#0D4F66]",
       };
     case "image_derived":

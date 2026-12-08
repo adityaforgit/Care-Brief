@@ -1,7 +1,12 @@
 import { ChatRequestSchema } from "@/shared/schemas/carebrief.schema";
 import { MAX_CHAT_REQUEST_BYTES } from "@/shared/limits";
 import { generateChatReply } from "@/infrastructure/composition/container";
-import { apiJson, createRequestLimit, rateLimitedResponse, readJsonBody } from "@/app/api/request";
+import {
+  apiJson,
+  createRequestLimit,
+  rateLimitedResponse,
+  readJsonBody,
+} from "@/app/api/request";
 
 const getRetryAfter = createRequestLimit(90);
 
@@ -20,7 +25,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const retryAfter = getRetryAfter();
+  const retryAfter = getRetryAfter(req);
   if (retryAfter) return rateLimitedResponse(retryAfter);
 
   return apiJson(await generateChatReply(parsed.data));

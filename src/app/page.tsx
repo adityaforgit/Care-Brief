@@ -14,9 +14,7 @@ function HomeContent() {
   const showIntro = !skipIntroParam && !introDismissed;
 
   if (showIntro) {
-    return (
-      <IntroSplash3D onComplete={() => setIntroDismissed(true)} />
-    );
+    return <IntroSplash3D onComplete={() => setIntroDismissed(true)} />;
   }
 
   return <LandingPage />;
@@ -24,9 +22,7 @@ function HomeContent() {
 
 export default function Home() {
   return (
-    <Suspense
-      fallback={<div className="min-h-screen w-full bg-[#F4F6F8]" />}
-    >
+    <Suspense fallback={<div className="min-h-screen w-full bg-[#F4F6F8]" />}>
       <HomeContent />
     </Suspense>
   );

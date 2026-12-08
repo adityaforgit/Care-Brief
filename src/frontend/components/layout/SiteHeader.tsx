@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CareBriefLogoMark } from "@/frontend/components/IntroSplash3D";
+import { CareBriefLogoMark } from "./CareBriefLogoMark";
 
 interface SiteHeaderProps {
   rightSlot?: ReactNode;

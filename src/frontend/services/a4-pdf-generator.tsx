@@ -1,5 +1,8 @@
 import { MAX_A4_QUESTIONS } from "@/shared/limits";
-import type { VerifiedBrief, VerifiedSourceRef } from "@/shared/schemas/carebrief.schema";
+import type {
+  VerifiedBrief,
+  VerifiedSourceRef,
+} from "@/shared/schemas/carebrief.schema";
 
 const MAX_PDF_MEDICATIONS = 6;
 const MAX_PDF_ALERTS = 6;
@@ -36,9 +39,8 @@ function citation(source: VerifiedSourceRef, filenameLength = 42): string {
 export async function generateVisitBriefPdfBlob(
   brief: VerifiedBrief,
 ): Promise<Blob> {
-  const { Document, Page, StyleSheet, Text, View, pdf } = await import(
-    "@react-pdf/renderer"
-  );
+  const { Document, Page, StyleSheet, Text, View, pdf } =
+    await import("@react-pdf/renderer");
 
   const styles = StyleSheet.create({
     page: {
@@ -197,7 +199,9 @@ export async function generateVisitBriefPdfBlob(
     },
   });
 
-  const requestedQuestions = brief.questions.filter((q) => q.selected && q.question.trim());
+  const requestedQuestions = brief.questions.filter(
+    (q) => q.selected && q.question.trim(),
+  );
   const selectedQuestions = requestedQuestions.slice(0, MAX_A4_QUESTIONS);
 
   const alerts: Array<{
@@ -221,7 +225,9 @@ export async function generateVisitBriefPdfBlob(
       kind: "missing",
       title: `${m.label.toUpperCase()}: ${truncate(m.field, 75)}`,
       detail: truncate(m.context, 130),
-      citations: [`${citation(m.source, 32)} (${verificationTag(m.source.verificationStatus)})`],
+      citations: [
+        `${citation(m.source, 32)} (${verificationTag(m.source.verificationStatus)})`,
+      ],
     });
   });
 
@@ -230,7 +236,9 @@ export async function generateVisitBriefPdfBlob(
       kind: "unreadable",
       title: `${u.label.toUpperCase()}: ${truncate(u.item, 75)}`,
       detail: truncate(u.reason, 130),
-      citations: [`${citation(u.source, 32)} (${verificationTag(u.source.verificationStatus)})`],
+      citations: [
+        `${citation(u.source, 32)} (${verificationTag(u.source.verificationStatus)})`,
+      ],
     });
   });
 
@@ -256,9 +264,11 @@ export async function generateVisitBriefPdfBlob(
           <View style={styles.headerRight}>
             <Text style={styles.focusPill}>{brief.visitPurpose}</Text>
             <Text style={styles.metaLine}>
-              Patient: {truncate(
+              Patient:{" "}
+              {truncate(
                 [brief.patientSummary.name, brief.patientSummary.identifier]
-                  .filter(Boolean).join(" · ") || "See attached records",
+                  .filter(Boolean)
+                  .join(" · ") || "See attached records",
                 85,
               )}{" "}
               · {dateStr}
@@ -270,7 +280,10 @@ export async function generateVisitBriefPdfBlob(
           <View style={styles.noticeStrip}>
             <Text style={SINGLE_LINE}>
               Excluded non-medical file(s):{" "}
-              {truncate(brief.excludedDocuments.map((d) => d.fileName).join(", "), 105)}
+              {truncate(
+                brief.excludedDocuments.map((d) => d.fileName).join(", "),
+                105,
+              )}
             </Text>
           </View>
         )}
@@ -285,12 +298,18 @@ export async function generateVisitBriefPdfBlob(
               {visibleAlerts.map((item, idx) => (
                 <View
                   key={`${item.title}-${idx}`}
-                  style={item.kind === "conflict" ? [styles.alertCard, styles.conflictCard] : styles.alertCard}
+                  style={
+                    item.kind === "conflict"
+                      ? [styles.alertCard, styles.conflictCard]
+                      : styles.alertCard
+                  }
                 >
                   <Text style={styles.cardTitle}>{item.title}</Text>
                   <Text style={styles.cardBody}>{item.detail}</Text>
                   {item.citations.map((source, index) => (
-                    <Text key={index} style={styles.citation}>Source: {source}</Text>
+                    <Text key={index} style={styles.citation}>
+                      Source: {source}
+                    </Text>
                   ))}
                 </View>
               ))}
@@ -333,7 +352,9 @@ export async function generateVisitBriefPdfBlob(
             ) : (
               brief.allergies.slice(0, 4).map((a, idx) => (
                 <View key={`${a.substance}-${idx}`} style={styles.itemRow}>
-                  <Text style={styles.cardTitle}>{truncate(a.displayLabel, 46)}</Text>
+                  <Text style={styles.cardTitle}>
+                    {truncate(a.displayLabel, 46)}
+                  </Text>
                   <Text style={styles.citation}>
                     {citation(a.source, 30)} ·{" "}
                     {verificationTag(a.source.verificationStatus)}
@@ -353,11 +374,18 @@ export async function generateVisitBriefPdfBlob(
               visibleMeds.map((m, idx) => (
                 <View key={`${m.name}-${idx}`} style={styles.itemRow}>
                   <Text style={styles.cardTitle}>
-                    {truncate(m.name, 25)} — {truncate(m.dose, 15)} ({truncate(m.frequency, 23)})
+                    {truncate(m.name, 25)} — {truncate(m.dose, 15)} (
+                    {truncate(m.frequency, 23)})
                   </Text>
                   <Text style={styles.citation}>
-                    {citation(m.source, 30)} ·{" "}
-                    {verificationTag(m.source.verificationStatus)}
+                    {citation(
+                      m.source,
+                      m.status === "rule_based_candidate" ? 23 : 30,
+                    )}{" "}
+                    ·{" "}
+                    {m.status === "rule_based_candidate"
+                      ? "Rule-based candidate"
+                      : verificationTag(m.source.verificationStatus)}
                   </Text>
                 </View>
               ))
@@ -375,12 +403,14 @@ export async function generateVisitBriefPdfBlob(
             </Text>
             {brief.familyReported.textNote && (
               <Text style={styles.cardBody}>
-                Note: &ldquo;{truncate(brief.familyReported.textNote, 210)}&rdquo;
+                Note: &ldquo;{truncate(brief.familyReported.textNote, 210)}
+                &rdquo;
               </Text>
             )}
             {brief.familyReported.voiceSummary && (
               <Text style={styles.cardBody}>
-                Voice summary: {truncate(brief.familyReported.voiceSummary, 210)}
+                Voice summary:{" "}
+                {truncate(brief.familyReported.voiceSummary, 210)}
               </Text>
             )}
           </View>
@@ -398,7 +428,8 @@ export async function generateVisitBriefPdfBlob(
           <Text>
             {alerts.length > visibleAlerts.length ||
             requestedQuestions.length > selectedQuestions.length ||
-            brief.allergies.length > 4 || brief.medications.length > visibleMeds.length
+            brief.allergies.length > 4 ||
+            brief.medications.length > visibleMeds.length
               ? "See the full review for additional items · Visit preparation only"
               : "CareBrief · Visit preparation only"}
           </Text>

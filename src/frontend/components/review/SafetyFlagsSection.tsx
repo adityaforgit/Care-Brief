@@ -99,10 +99,13 @@ export default function SafetyFlagsSection({
                   onClick={() => onSelectSource(item.source)}
                   className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${badge.classes}`}
                 >
-                  {item.source.fileName} p.{item.source.pageNumber} · {badge.label}
+                  {item.source.fileName} p.{item.source.pageNumber} ·{" "}
+                  {badge.label}
                 </button>
               </div>
-              <p className="mt-2 text-xs font-bold text-[#0F172A]">{item.title}</p>
+              <p className="mt-2 text-xs font-bold text-[#0F172A]">
+                {item.title}
+              </p>
               <p className="mt-0.5 text-xs text-[#475569]">{item.detail}</p>
             </article>
           );

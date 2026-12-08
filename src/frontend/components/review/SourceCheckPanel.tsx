@@ -27,7 +27,10 @@ export default function SourceCheckPanel({
 
   useEffect(() => {
     if (activeSource) {
-      if (document.activeElement instanceof HTMLElement && document.activeElement !== headingRef.current) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement !== headingRef.current
+      ) {
         triggerRef.current = document.activeElement;
       }
       headingRef.current?.focus();
@@ -43,7 +46,11 @@ export default function SourceCheckPanel({
         <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
           <div className="flex items-center gap-2">
             <FileText className="h-4 w-4 text-[#0D4F66]" aria-hidden="true" />
-            <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-sm font-bold text-[#0F172A]">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="scroll-mt-24 text-sm font-bold text-[#0F172A]"
+            >
               Side-by-Side Source Check
             </h2>
           </div>
@@ -64,12 +71,16 @@ export default function SourceCheckPanel({
 
         {!activeSource ? (
           <div className="py-10 text-center">
-            <Sparkles className="mx-auto h-6 w-6 text-[#0891B2]" aria-hidden="true" />
+            <Sparkles
+              className="mx-auto h-6 w-6 text-[#0891B2]"
+              aria-hidden="true"
+            />
             <p className="mt-2.5 text-xs font-semibold text-[#0F172A]">
               Click any source citation badge to inspect the original page
             </p>
             <p className="mt-1 text-[11px] text-[#475569]">
-              CareBrief anchors every question and flag to the extracted page text.
+              CareBrief anchors every question and flag to the extracted page
+              text.
             </p>
           </div>
         ) : (
@@ -125,11 +136,14 @@ export default function SourceCheckPanel({
                   : "The cited page is unavailable. Check the original record before relying on this finding."}
               </p>
             )}
-            {matchedSourcePage && !matchedSourcePage.text && !matchedSourcePage.imageDataUrl && (
-              <p className="mt-3 text-xs text-[#475569]">
-                This page has no text or preview in the brief. Check the original PDF.
-              </p>
-            )}
+            {matchedSourcePage &&
+              !matchedSourcePage.text &&
+              !matchedSourcePage.imageDataUrl && (
+                <p className="mt-3 text-xs text-[#475569]">
+                  This page has no text or preview in the brief. Check the
+                  original PDF.
+                </p>
+              )}
           </div>
         )}
 

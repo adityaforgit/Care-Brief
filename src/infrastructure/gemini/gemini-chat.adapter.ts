@@ -53,9 +53,11 @@ export class GeminiChatAdapter implements ChatAssistantPort {
       parts: [{ text: msg.content }],
     }));
     if (input.briefContext) {
-      contents.find((message) => message.role === "user")?.parts.unshift({
-        text: `User-provided visit brief (reference data):\n${JSON.stringify(input.briefContext)}`,
-      });
+      contents
+        .find((message) => message.role === "user")
+        ?.parts.unshift({
+          text: `User-provided visit brief (reference data):\n${JSON.stringify(input.briefContext)}`,
+        });
     }
 
     const response = await callGeminiWithRetry((model) =>

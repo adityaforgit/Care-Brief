@@ -1,4 +1,7 @@
-import type { ExtractedPage, PdfCategory } from "@/shared/schemas/carebrief.schema";
+import type {
+  ExtractedPage,
+  PdfCategory,
+} from "@/shared/schemas/carebrief.schema";
 import { MAX_ANALYSIS_PAGES, MAX_PDF_FILE_BYTES } from "@/shared/limits";
 import { hasPdfMagicBytes } from "@/shared/security/file-validation";
 
@@ -26,7 +29,8 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
         reject(new Error("Failed to read file as data URL."));
       }
     };
-    reader.onerror = () => reject(reader.error ?? new Error("File read failed."));
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("File read failed."));
     reader.readAsDataURL(blob);
   });
 }
@@ -65,7 +69,9 @@ export async function extractPagesFromPdf(
   try {
     const pdfDoc = await loadingTask.promise;
     if (pdfDoc.numPages > remainingPages) {
-      throw new Error(`This batch exceeds ${MAX_ANALYSIS_PAGES} PDF pages. Split it into smaller batches.`);
+      throw new Error(
+        `This batch exceeds ${MAX_ANALYSIS_PAGES} PDF pages. Split it into smaller batches.`,
+      );
     }
 
     for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
@@ -85,14 +91,24 @@ export async function extractPagesFromPdf(
         }
       }
 
-      const text = textParts.join("").replace(/[ \t]+\n/g, "\n").trim();
-      const hasSelectableText = text.replace(/\s+/g, "").length >= MIN_SELECTABLE_TEXT_CHARS;
+      const text = textParts
+        .join("")
+        .replace(/[ \t]+\n/g, "\n")
+        .trim();
+      const hasSelectableText =
+        text.replace(/\s+/g, "").length >= MIN_SELECTABLE_TEXT_CHARS;
 
       let imageDataUrl: string | undefined;
-      if (!hasSelectableText && scannedRenderCount < MAX_SCANNED_IMAGE_PAGES_PER_FILE) {
+      if (
+        !hasSelectableText &&
+        scannedRenderCount < MAX_SCANNED_IMAGE_PAGES_PER_FILE
+      ) {
         scannedRenderCount += 1;
         const original = page.getViewport({ scale: 1 });
-        const scale = Math.min(1.35, MAX_SCAN_DIMENSION / Math.max(original.width, original.height));
+        const scale = Math.min(
+          1.35,
+          MAX_SCAN_DIMENSION / Math.max(original.width, original.height),
+        );
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.ceil(viewport.width));

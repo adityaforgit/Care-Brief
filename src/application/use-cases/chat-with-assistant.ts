@@ -1,5 +1,8 @@
 import type { ChatAssistantPort } from "@/application/ports/chat-assistant.port";
-import { buildChatFallbackReply, getClinicalBoundaryReply } from "@/domain/policies/chat-fallback";
+import {
+  buildChatFallbackReply,
+  getClinicalBoundaryReply,
+} from "@/domain/policies/chat-fallback";
 import type {
   ChatRequest,
   ChatResponse,

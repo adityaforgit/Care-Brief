@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FileText, HelpCircle, ShieldCheck, Stethoscope } from "lucide-react";
+
+import { CareBriefLogoMark } from "./layout/CareBriefLogoMark";
 
 export type IntroStage = "orbit" | "collapse" | "merge" | "final";
 
@@ -18,7 +20,12 @@ const ORBIT_RADIUS_PX = 72;
 const ORBIT_BADGES = [
   { id: "records", label: "Records", Icon: FileText, baseAngle: -Math.PI / 2 },
   { id: "questions", label: "Questions", Icon: HelpCircle, baseAngle: 0 },
-  { id: "clinical", label: "Clinical", Icon: Stethoscope, baseAngle: Math.PI / 2 },
+  {
+    id: "clinical",
+    label: "Clinical",
+    Icon: Stethoscope,
+    baseAngle: Math.PI / 2,
+  },
   { id: "verified", label: "Verified", Icon: ShieldCheck, baseAngle: Math.PI },
 ] as const;
 
@@ -44,85 +51,6 @@ function getStage(elapsedMs: number): IntroStage {
   if (elapsedMs < COLLAPSE_END_MS) return "collapse";
   if (elapsedMs < MERGE_END_MS) return "merge";
   return "final";
-}
-
-export function CareBriefLogoMark({ className = "h-36 w-36" }: { className?: string }) {
-  const gradId = useId();
-  return (
-    <svg
-      viewBox="0 0 160 160"
-      className={className}
-      role="img"
-      aria-label="CareBrief folded-paper origami heart logo"
-    >
-      <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#0D4F66" />
-          <stop offset="100%" stopColor="#0891B2" />
-        </linearGradient>
-      </defs>
-
-      {/* Soft clinical halo */}
-      <circle cx="80" cy="80" r="72" fill="#D5EBF1" fillOpacity="0.55" />
-      <circle cx="80" cy="80" r="62" fill="#D5EBF1" />
-
-      {/* Folded-paper origami heart facets */}
-      <g stroke="#0D4F66" strokeLinejoin="round">
-        {/* Left half */}
-        <polygon points="50,44 32,68 58,76" fill="#B8DCE6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="50,44 58,76 80,62" fill="#8EC6D6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="32,68 80,122 58,76" fill="#8EC6D6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="58,76 80,122 80,62" fill="#B8DCE6" strokeWidth="1.25" strokeOpacity="0.55" />
-
-        {/* Right half */}
-        <polygon points="110,44 128,68 102,76" fill="#8EC6D6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="110,44 102,76 80,62" fill="#B8DCE6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="128,68 80,122 102,76" fill="#B8DCE6" strokeWidth="1.25" strokeOpacity="0.55" />
-        <polygon points="102,76 80,122 80,62" fill="#8EC6D6" strokeWidth="1.25" strokeOpacity="0.55" />
-      </g>
-
-      {/* Crisp origami perimeter & center fold creases */}
-      <path
-        d="M50 44 L32 68 L80 122 L128 68 L110 44 L80 62 Z"
-        fill="none"
-        stroke="#0D4F66"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M80 62 L80 122"
-        fill="none"
-        stroke="#0D4F66"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <path
-        d="M50 44 L58 76 L80 122 M110 44 L102 76 L80 122"
-        fill="none"
-        stroke="#0D4F66"
-        strokeWidth="1.5"
-        strokeOpacity="0.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Medical cross badge */}
-      <circle
-        cx="114"
-        cy="108"
-        r="19"
-        fill={`url(#${gradId})`}
-        stroke="#F4F6F8"
-        strokeWidth="3.5"
-      />
-      <path
-        d="M114 99.5 V116.5 M105.5 108 H122.5"
-        stroke="#FFFFFF"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -200,15 +128,22 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
   );
   const mergeProgress = Math.min(
     1,
-    Math.max(0, (elapsedMs - COLLAPSE_END_MS) / (MERGE_END_MS - COLLAPSE_END_MS)),
+    Math.max(
+      0,
+      (elapsedMs - COLLAPSE_END_MS) / (MERGE_END_MS - COLLAPSE_END_MS),
+    ),
   );
   const finalProgress = reducedMotion
     ? 1
-    : Math.min(1, Math.max(0, (elapsedMs - MERGE_END_MS) / (FINAL_END_MS - MERGE_END_MS)));
+    : Math.min(
+        1,
+        Math.max(0, (elapsedMs - MERGE_END_MS) / (FINAL_END_MS - MERGE_END_MS)),
+      );
 
   // Orbit angle advances smoothly across orbit + collapse
   const orbitAngleOffset =
-    orbitProgress * Math.PI * 1.25 + easeInCubic(collapseProgress) * Math.PI * 0.45;
+    orbitProgress * Math.PI * 1.25 +
+    easeInCubic(collapseProgress) * Math.PI * 0.45;
 
   const currentRadius =
     stage === "orbit"
@@ -254,8 +189,18 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
           : 0;
 
   // Final origami heart logo stabilization
-  const logoOpacity = stage === "final" ? (reducedMotion ? 1 : easeOutCubic(Math.min(1, finalProgress * 1.8))) : 0;
-  const logoScale = stage === "final" ? (reducedMotion ? 1 : 0.86 + 0.14 * easeOutCubic(Math.min(1, finalProgress * 1.5))) : 0.86;
+  const logoOpacity =
+    stage === "final"
+      ? reducedMotion
+        ? 1
+        : easeOutCubic(Math.min(1, finalProgress * 1.8))
+      : 0;
+  const logoScale =
+    stage === "final"
+      ? reducedMotion
+        ? 1
+        : 0.86 + 0.14 * easeOutCubic(Math.min(1, finalProgress * 1.5))
+      : 0.86;
 
   return (
     <main
@@ -313,7 +258,8 @@ export default function IntroSplash3D({ onComplete }: IntroSplash3DProps) {
                   <div
                     className="flex h-11 w-11 items-center justify-center rounded-full text-white shadow-md ring-2 ring-white/80"
                     style={{
-                      background: "linear-gradient(135deg, #0D4F66 0%, #0E7490 100%)",
+                      background:
+                        "linear-gradient(135deg, #0D4F66 0%, #0E7490 100%)",
                     }}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />

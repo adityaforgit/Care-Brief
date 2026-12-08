@@ -25,7 +25,9 @@ export default function QuestionsEditorSection({
   onSelectSource,
 }: QuestionsEditorSectionProps) {
   const [newQuestionText, setNewQuestionText] = useState("");
-  const selectedCount = questions.filter((q) => q.selected && q.question.trim()).length;
+  const selectedCount = questions.filter(
+    (q) => q.selected && q.question.trim(),
+  ).length;
 
   const handleAdd = () => {
     const trimmed = newQuestionText.trim();
@@ -43,13 +45,17 @@ export default function QuestionsEditorSection({
             Questions for Your Doctor
           </h2>
         </div>
-        <span aria-live="polite" className="font-mono text-xs font-semibold text-[#0D4F66]">
+        <span
+          aria-live="polite"
+          className="font-mono text-xs font-semibold text-[#0D4F66]"
+        >
           {Math.min(MAX_A4_QUESTIONS, selectedCount)} included on A4 brief
         </span>
       </div>
       {selectedCount > MAX_A4_QUESTIONS && (
         <p className="mt-2 text-xs text-[#475569]">
-          Only the first {MAX_A4_QUESTIONS} selected questions fit. Deselect an earlier question to include a later one.
+          Only the first {MAX_A4_QUESTIONS} selected questions fit. Deselect an
+          earlier question to include a later one.
         </p>
       )}
 
@@ -82,13 +88,16 @@ export default function QuestionsEditorSection({
                     className="w-full resize-none rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs font-semibold leading-relaxed text-[#0F172A] focus:border-[#0E7490] focus:bg-white focus:outline-none"
                   />
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#475569]">{q.reason}</span>
+                    <span className="text-[11px] text-[#475569]">
+                      {q.reason}
+                    </span>
                     <button
                       type="button"
                       onClick={() => onSelectSource(q.source)}
                       className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-opacity hover:opacity-85 ${badge.classes}`}
                     >
-                      {q.source.fileName} p.{q.source.pageNumber} · {badge.label}
+                      {q.source.fileName} p.{q.source.pageNumber} ·{" "}
+                      {badge.label}
                     </button>
                   </div>
                 </div>

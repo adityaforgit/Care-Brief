@@ -35,7 +35,9 @@ export default function BriefReviewView({
   onReset,
   backLabel = "Edit Files",
 }: BriefReviewViewProps) {
-  const [activeSource, setActiveSource] = useState<VerifiedSourceRef | null>(null);
+  const [activeSource, setActiveSource] = useState<VerifiedSourceRef | null>(
+    null,
+  );
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -76,11 +78,11 @@ export default function BriefReviewView({
   }
 
   const matchedSourcePage = activeSource
-    ? brief.sourcePages.find(
+    ? (brief.sourcePages.find(
         (p) =>
           p.fileId === activeSource.fileId &&
           p.pageNumber === activeSource.pageNumber,
-      ) ?? null
+      ) ?? null)
     : null;
 
   return (
@@ -104,7 +106,11 @@ export default function BriefReviewView({
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-[#0F172A]">
+              <h1
+                ref={headingRef}
+                tabIndex={-1}
+                className="scroll-mt-24 text-lg font-bold text-[#0F172A]"
+              >
                 Visit Brief Review
               </h1>
               <span className="rounded-full bg-[#E6F4F8] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0D4F66]">
@@ -157,7 +163,10 @@ export default function BriefReviewView({
 
       {brief.excludedDocuments.length > 0 && (
         <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
-          <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <FileWarning
+            className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+            aria-hidden="true"
+          />
           <div>
             <span className="font-semibold">Excluded non-medical PDF(s):</span>{" "}
             {brief.excludedDocuments
@@ -256,24 +265,42 @@ export default function BriefReviewView({
                     <button
                       type="button"
                       onClick={() => setActiveSource(m.source)}
-                      className="mt-1 font-mono text-[10px] font-semibold text-[#0E7490] hover:underline"
+                      className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-left font-mono text-xs font-semibold text-[#0E7490] hover:underline"
                     >
-                      {m.source.fileName} p.{m.source.pageNumber} · {getVerificationBadge(m.source.verificationStatus).label}
+                      <span>
+                        {m.source.fileName} p.{m.source.pageNumber}
+                      </span>
+                      {m.status === "rule_based_candidate" ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 font-sans text-amber-900">
+                          Rule-based candidate · Confirm with clinician
+                        </span>
+                      ) : (
+                        <span>
+                          {
+                            getVerificationBadge(m.source.verificationStatus)
+                              .label
+                          }
+                        </span>
+                      )}
                     </button>
                   </div>
                 ))}
-                {brief.allergies.length === 0 && brief.medications.length === 0 && (
-                  <p className="text-xs text-[#475569]">
-                    No medication or allergy lines extracted.
-                  </p>
-                )}
+                {brief.allergies.length === 0 &&
+                  brief.medications.length === 0 && (
+                    <p className="text-xs text-[#475569]">
+                      No medication or allergy lines extracted.
+                    </p>
+                  )}
               </div>
             </section>
 
             <section className="rounded-2xl border border-[#B8DCE6] bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                  <MessageSquareQuote className="h-4 w-4 text-[#0891B2]" aria-hidden="true" />
+                  <MessageSquareQuote
+                    className="h-4 w-4 text-[#0891B2]"
+                    aria-hidden="true"
+                  />
                   Caregiver Context
                 </h3>
                 <span className="rounded-full bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-semibold text-[#0D4F66]">
