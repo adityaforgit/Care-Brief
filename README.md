@@ -2,11 +2,24 @@
 
 **Bring your records. Know what to ask.**
 
-CareBrief helps patients and caregivers prepare for a clinical visit. It reads medical records and family notes, flags details that need clarification, and turns them into questions for the clinician. Each document finding includes a source reference you can inspect before exporting a one-page A4 brief.
+A Gemini-powered bridge that turns messy medical history into structured, source-checked actions for a clinical visit.
 
-**[Try the two demo cases](https://care-brief-seven.vercel.app/demo)** · [Open the app](https://care-brief-seven.vercel.app/) · [Run locally](#run-locally) · [Explore the verification engine](src/domain/policies/verification-engine.ts)
+**[Try the demo](https://care-brief-seven.vercel.app/demo)** · [Open the app](https://care-brief-seven.vercel.app/) · [How it works](#how-it-works) · [Run locally](#run-locally)
 
 Built by **Aditya Thakur** for **PromptWars × Hoollow 1.0** on Hack2Skill · Societal Benefit track
+
+![The Action now panel showing a penicillin allergy conflict with both source files and an emergency number](docs/action-now.png)
+
+## The problem
+
+A family preparing for a specialist visit may have a discharge PDF, a photo of a handwritten prescription and a memory of a past reaction. The records can disagree, leave fields blank or name one medicine in two ways.
+
+## What CareBrief does
+
+- **Reads mixed records:** PDFs, scanned pages, photos, audio and typed family notes.
+- **Flags what needs confirmation:** allergy conflicts, missing allergy information, unreadable doses and possible duplicate ingredients.
+- **Shows the evidence:** document findings carry a source reference you can inspect.
+- **Leads with action:** an **Action now** panel, questions for the clinician and a one-page A4 brief.
 
 ## Try the demo
 
@@ -19,11 +32,7 @@ Open the demo to explore two fictional cases without uploading a document.
 
 **What counts as verified?** A source check compares an extracted quote with the cited page. A match establishes what the record says. The clinician determines which allergy or medication entry is accurate.
 
-## Who it helps
-
-A family preparing for a specialist visit may have a discharge PDF, a photo of a handwritten prescription and a recollection of a past reaction. CareBrief keeps track of where each detail came from so the family can find the original wording and bring unresolved questions to the appointment.
-
-## From records to a visit brief
+## How it works
 
 1. **Add records.** Upload medical PDFs and optionally attach prescription or medication-label photos. Record a family note, upload audio or type the recollection.
 2. **Choose the visit focus.** Select general consultation, specialist follow-up, medication review or pre-op intake. This determines which questions receive priority.
@@ -48,7 +57,42 @@ A family preparing for a specialist visit may have a discharge PDF, a photo of a
 
 Gemini extracts structured details from text, images and audio. Zod validates the data shape. TypeScript rules then compare patient identifiers, allergy entries and supporting quotes.
 
-![CareBrief processing flow from consent through source checks to clinical review and PDF export](docs/carebrief-architecture.png)
+```mermaid
+flowchart TD
+  subgraph Client["Browser Intake (In-Memory)"]
+    A["PDFs, photos, audio, and family notes"] --> B["PDF.js text & scan prep + Visit focus"]
+    B --> C["Consent & upload validation"]
+  end
+
+  subgraph Server["API & AI Extraction (POST /api/analyze)"]
+    C --> D{"Gemini key & API ok?"}
+    D -->|"Yes"| E["Gemini 3.5 Flash-Lite structured extraction"]
+    D -->|"Missing key or API error"| F["Labeled rule-based fallback"]
+  end
+
+  subgraph Verify["Deterministic Verification (Domain Rules)"]
+    E --> G["Document relevance, patient ID & quote checks"]
+    F --> G
+    G --> H{"Identity conflict or no clinical PDFs?"}
+    H -->|"Blocked"| I["Stop for input review"]
+    H -->|"Passed"| J["Duplicate ingredient & missing/unreadable checks"]
+  end
+
+  subgraph Review["Clinical Visit Prep & Export"]
+    J --> K["Action now panel, questions & Ask CareBrief"]
+    K --> L["One-page A4 PDF brief"]
+  end
+
+  classDef primary fill:#E6F4F8,stroke:#0D4F66,color:#0F172A,stroke-width:1.5px;
+  classDef warn fill:#FEF3C7,stroke:#B45309,color:#0F172A,stroke-width:1.5px;
+  classDef stop fill:#FFE4E6,stroke:#BE123C,color:#0F172A,stroke-width:1.5px;
+  classDef decision fill:#F8FAFC,stroke:#0E7490,color:#0F172A,stroke-width:1.5px;
+
+  class A,B,C,E,G,J,K,L primary;
+  class F warn;
+  class I stop;
+  class D,H decision;
+```
 
 | Check                          | Application behavior                                                                                                                                                                                                                                                                           |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,6 +153,13 @@ npm run test:e2e # runs the demo against the production build from verify
 ```
 
 The intake supports written notes as an alternative to audio. The intro respects reduced-motion preferences. Findings include text labels that explain the issue alongside its visual styling.
+
+## Limitations
+
+- The duplicate check covers only the small product list above.
+- The fallback does not interpret photos or audio. Those need Gemini.
+- A matched quote shows what a record says, not that it is medically correct.
+- Rate limits are counted separately on each server instance.
 
 ## Privacy and clinical scope
 
